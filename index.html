@@ -20,6 +20,7 @@
     </div>
   </div>
   <div class="topbar-right">
+    <button id="btnShare" class="btn btn-ghost" title="WhatsApp par bhejein">&#x1F4E4; Share</button>
     <button id="btnRefresh" class="btn btn-ghost">&#x21bb; Refresh</button>
     <button id="btnTheme" class="btn-icon" title="Toggle theme">&#x263E;</button>
   </div>
@@ -34,6 +35,23 @@
     <div class="stat-chip"><b id="statGens">0</b> Generations</div>
     <div class="stat-chip"><b id="statPending">0</b> Pending</div>
   </section>
+
+  <section id="eventsSection" class="events-section" hidden>
+    <h2>&#x1F389; Aane wale din</h2>
+    <div id="eventsList" class="events-list"></div>
+  </section>
+
+  <div class="tree-tools">
+    <div class="search-box">
+      <input id="searchInput" type="search" list="memberNames" placeholder="&#x1F50D; Naam dhoondhein&hellip;" autocomplete="off" aria-label="Search member">
+    </div>
+    <div class="zoom-ctrl" role="group" aria-label="Zoom">
+      <button class="btn-icon" id="zoomOut" title="Zoom out">&minus;</button>
+      <button class="btn-icon zoom-val" id="zoomReset" title="Reset zoom">100%</button>
+      <button class="btn-icon" id="zoomIn" title="Zoom in">+</button>
+    </div>
+  </div>
+  <datalist id="memberNames"></datalist>
 
   <section id="treeWrap" class="tree-wrap" aria-label="Family tree">
     <div class="tree-legend">
@@ -53,12 +71,23 @@
     <div id="pendingList" class="pending-list"></div>
   </section>
 
+  <section class="howto finder">
+    <h2>&#x1F91D; Rishta Khojein</h2>
+    <p class="pending-hint">Do naam chunein &mdash; batayenge ki dono ka aapas mein kya rishta hai.</p>
+    <div class="form-row">
+      <label>Pehla vyakti<input id="relA" type="text" list="memberNames" placeholder="Naam"></label>
+      <label>Doosra vyakti<input id="relB" type="text" list="memberNames" placeholder="Naam"></label>
+    </div>
+    <button id="relFind" class="btn btn-primary" type="button">Rishta Batao</button>
+    <div id="relResult" class="rel-result" aria-live="polite" hidden></div>
+  </section>
+
   <section class="howto">
     <h2>&#x1F4DD; Apna naam jodein</h2>
-    <p class="pending-hint">Naam aur Related To zaroori hai &mdash; baaki optional. "Related To" mein us insaan ka <b>exact</b> naam likho jo tree mein pehle se hai.</p>
+    <p class="pending-hint">Naam aur Related To zaroori hai &mdash; baaki optional. "Related To" mein naam likhna shuru karo &mdash; tree ke naam suggestion mein aa jayenge.</p>
     <form id="memberForm" class="member-form">
       <div class="form-row">
-        <label>Naam*<input type="text" name="fName" required></label>
+        <label>Naam*<input type="text" name="fName" required maxlength="80"></label>
         <label>Relationship Type*
           <select name="fType" required>
             <option value="">Chunein&hellip;</option>
@@ -78,7 +107,14 @@
         </label>
       </div>
       <div class="form-row">
-        <label>Related To*<input type="text" name="fRelTo" required placeholder="Exact naam"></label>
+        <label>Related To*<input type="text" name="fRelTo" required placeholder="Naam likhna shuru karein&hellip;" list="memberNames" autocomplete="off"></label>
+        <label>Gender
+          <select name="fGender">
+            <option value="">Chunein&hellip;</option>
+            <option value="M">Purush (Male)</option>
+            <option value="F">Mahila (Female)</option>
+          </select>
+        </label>
       </div>
       <div class="form-row">
         <label>Date of Birth<input type="date" name="fDob"></label>
@@ -90,7 +126,7 @@
         </label>
       </div>
       <div class="form-row">
-        <label>Bio / Note<textarea name="fBio" rows="2"></textarea></label>
+        <label>Bio / Note<textarea name="fBio" rows="2" maxlength="500"></textarea></label>
       </div>
       <button type="submit" id="submitBtn" class="btn btn-primary">Jama Karein</button>
     </form>

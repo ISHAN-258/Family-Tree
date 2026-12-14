@@ -6,7 +6,8 @@
  *
  * SHEET column order (row 1 headers — created automatically if the sheet
  * is empty when this first runs):
- * Timestamp | Name | RelationshipType | RelatedTo | DOB | Marriage | ImageLink | Bio
+ * Timestamp | Name | RelationshipType | RelatedTo | DOB | Marriage | ImageLink | Bio | Gender
+ * (Gender was added later; an older sheet gets the header added automatically.)
  *
  * Deploy: Deploy > New deployment > type "Web app"
  *   Execute as: Me
@@ -15,7 +16,7 @@
  */
 
 var SHEET_NAME = "Sheet1"; // change if your tab is named differently
-var HEADERS = ["Timestamp", "Name", "RelationshipType", "RelatedTo", "DOB", "Marriage", "ImageLink", "Bio"];
+var HEADERS = ["Timestamp", "Name", "RelationshipType", "RelatedTo", "DOB", "Marriage", "ImageLink", "Bio", "Gender"];
 var PHOTO_FOLDER_NAME = "Parivar Vriksh Photos"; // uploaded photos are saved here in Drive
 
 function getSheet_() {
@@ -27,6 +28,9 @@ function getSheet_() {
     // auto-convert form dates into Date cells (which shifts by timezone
     // and reads back differently than what was typed).
     sh.getRange("E:F").setNumberFormat("@");
+  } else if (sh.getLastColumn() < HEADERS.length) {
+    // Older sheet without the newer columns: add their headers
+    for (var c = sh.getLastColumn(); c < HEADERS.length; c++) sh.getRange(1, c + 1).setValue(HEADERS[c]);
   }
   return sh;
 }
@@ -76,6 +80,16 @@ function saveImage_(base64, mime, nameHint) {
   }
 }
 
+// Trim, cap the length, and stop text being read as a formula by Sheets.
+function clean_(v, max) {
+  var s = String(v == null ? "" : v).trim().slice(0, max);
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+function cleanDate_(v) {
+  var s = String(v || "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
+}
+
 // POST — appends one submission from the site's inline form.
 function doPost(e) {
   try {
@@ -83,19 +97,31 @@ function doPost(e) {
     if (!data.name || !data.relationshipType || !data.relatedTo) {
       return jsonOut_({ ok: false, error: "Name, Relationship Type, and Related To are required." });
     }
-    var imgUrl = saveImage_(data.imgBase64, data.imgMime, data.name);
-    var sh = getSheet_();
-    sh.appendRow([
-      new Date(),
-      String(data.name).trim(),
-      String(data.relationshipType).trim(),
-      String(data.relatedTo).trim(),
-      data.dob ? String(data.dob).trim() : "",
-      data.marriage ? String(data.marriage).trim() : "",
-      imgUrl,
-      data.bio ? String(data.bio).trim() : ""
-    ]);
-    return jsonOut_({ ok: true });
+    // Photos arrive already compressed (~900px); refuse anything far bigger.
+    var b64 = String(data.imgBase64 || "");
+    var photoWarning = "";
+    if (b64.length > 4000000) { b64 = ""; photoWarning = "photo too large"; }
+    var imgUrl = saveImage_(b64, data.imgMime, clean_(data.name, 80));
+    if (b64 && !imgUrl) photoWarning = "upload failed";
+    var g = String(data.gender || "").toUpperCase();
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      getSheet_().appendRow([
+        new Date(),
+        clean_(data.name, 80),
+        clean_(data.relationshipType, 40),
+        clean_(data.relatedTo, 80),
+        cleanDate_(data.dob),
+        cleanDate_(data.marriage),
+        imgUrl,
+        clean_(data.bio, 500),
+        (g === "M" || g === "F") ? g : ""
+      ]);
+    } finally {
+      lock.releaseLock();
+    }
+    return jsonOut_(photoWarning ? { ok: true, photoWarning: photoWarning } : { ok: true });
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err) });
   }

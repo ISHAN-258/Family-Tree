@@ -10,12 +10,15 @@ var APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxTtxgCaAkLskkjY9
 // 2. The four starting members — the fixed chain everyone else attaches to.
 //    Fill NAME (leave blank to hide the name and show only the role) and an
 //    optional photo URL.
+//    gender: "M" or "F" (used to pick the right Hindi word: Chacha vs Bua).
 var SEED_MEMBERS = [
-  { id: "S1", name: "SHIVANAND TRIPATHI",       role: "Great-Grandfather", img: "" },
-  { id: "S2", name: "SHRAWAN KUMAR TRIPATHI",   role: "Grandfather",       img: "" },
-  { id: "S3", name: "RANGESHWAR NATH TRIPATHI", role: "Father",            img: "" },
-  { id: "S4", name: "ISHAN TRIPATHI",           role: "You",               img: "" }
+  { id: "S1", name: "SHIVANAND TRIPATHI",       role: "Great-Grandfather", img: "", gender: "M" },
+  { id: "S2", name: "SHRAWAN KUMAR TRIPATHI",   role: "Grandfather",       img: "", gender: "M" },
+  { id: "S3", name: "RANGESHWAR NATH TRIPATHI", role: "Father",            img: "", gender: "M" },
+  { id: "S4", name: "ISHAN TRIPATHI",           role: "You",               img: "", gender: "M" }
 ];
+// Whose point of view the member popup uses ("Ishan ke Chacha").
+var ME_ID = "S4";
 // Relation chain between the seed members above (edit if your chain differs):
 var SEED_RELS = [
   { fr: "S1", to: "S2", t: "parent" },
@@ -57,9 +60,21 @@ function rowsToSubmissions(rows) {
       relTo: String(r.RelatedTo || "").trim(),
       dob: String(r.DOB || "").trim(),
       marriage: String(r.Marriage || "").trim(),
-      bio: String(r.Bio || "").trim()
+      bio: String(r.Bio || "").trim(),
+      gender: normGender(r.Gender, r.RelationshipType)
     };
   });
+}
+
+// Gender column if filled; otherwise what the relation type implies.
+function normGender(v, type) {
+  v = String(v || "").trim().toUpperCase();
+  if (v === "M" || v === "MALE") return "M";
+  if (v === "F" || v === "FEMALE") return "F";
+  var t = String(type || "").toLowerCase();
+  if (/uncle|nephew/.test(t)) return "M";
+  if (/aunt|niece/.test(t)) return "F";
+  return "";
 }
 
 // Basic types map straight onto parent/child/spouse/sibling edges.
@@ -171,7 +186,7 @@ function buildData(submissions) {
   var n = 0;
 
   SEED_MEMBERS.forEach(function (m) {
-    S.members[m.id] = { name: m.name || m.role, role: m.role, img: m.img, seed: true };
+    S.members[m.id] = { name: m.name || m.role, role: m.role, img: m.img, gender: m.gender || "", seed: true };
   });
   SEED_RELS.forEach(function (r) { S.rels.push(r); });
 
@@ -180,8 +195,17 @@ function buildData(submissions) {
       sub.reason = "can't be related to yourself — check the Related To name";
       S.pending.push(sub); return;
     }
+    if (findMemberByName(sub.name)) {
+      sub.reason = "yeh naam tree mein pehle se hai (duplicate entry)";
+      S.pending.push(sub); return;
+    }
     var relToId = findMemberByName(sub.relTo);
-    if (!relToId) { sub.reason = 'name "' + sub.relTo + '" not found'; S.pending.push(sub); return; }
+    if (!relToId) {
+      sub.reason = 'name "' + sub.relTo + '" not found';
+      var sugg = closestName(sub.relTo);
+      if (sugg) sub.suggestion = sugg;
+      S.pending.push(sub); return;
+    }
 
     var edge = null, multiAnchors = null;
     if (BASIC_TYPES[sub.type]) {
@@ -206,7 +230,7 @@ function buildData(submissions) {
 
     n++;
     var id = "F" + n;
-    S.members[id] = { name: sub.name, role: "", img: sub.img, dob: sub.dob, marriage: sub.marriage, bio: sub.bio, seed: false };
+    S.members[id] = { name: sub.name, role: "", img: sub.img, dob: sub.dob, marriage: sub.marriage, bio: sub.bio, gender: sub.gender, seed: false };
     if (multiAnchors) {
       multiAnchors.forEach(function (p) { S.rels.push({ fr: p, to: id, t: "parent" }); });
     } else {
@@ -367,6 +391,7 @@ function rootUnits(maps, ids) {
   return units;
 }
 
+var renderedIds = null;
 function connKind(a, b, maps) { return maps.spouseOf[a] === b ? "spouse" : "sibling"; }
 
 function unitChildren(unit, maps) {
@@ -378,6 +403,22 @@ function unitChildren(unit, maps) {
 }
 
 function buildUnitLi(unit, maps, usedSpouses) {
+  // Bring in floating siblings (no parent recorded) of anyone in this unit,
+  // e.g. the brother of someone who married into the family. Without this
+  // they were never drawn.
+  unit = unit.slice();
+  unit.forEach(function (id) { usedSpouses[id] = true; });
+  for (var u = 0; u < unit.length; u++) {
+    (maps.siblingOf[unit[u]] || []).forEach(function (sib) {
+      if (usedSpouses[sib] || (maps.childOf[sib] && maps.childOf[sib].length)) return;
+      usedSpouses[sib] = true;
+      unit.splice(u + 1, 0, sib);
+      var ssp = maps.spouseOf[sib];
+      if (ssp !== undefined && !usedSpouses[ssp]) { usedSpouses[ssp] = true; unit.splice(u + 2, 0, ssp); }
+    });
+  }
+  renderedIds = renderedIds || {};
+  unit.forEach(function (id) { renderedIds[id] = true; });
   var li = document.createElement("li");
   var row = document.createElement("div"); row.className = "unit-row";
   unit.forEach(function (id, idx) {
@@ -428,10 +469,24 @@ function renderTree() {
   roots.forEach(function (u) { u.forEach(function (id) { usedSpouses[id] = true; }); });
 
   var wrap = document.createElement("ul"); wrap.className = "tree";
+  renderedIds = {};
   roots.forEach(function (u) { wrap.appendChild(buildUnitLi(u, maps, usedSpouses)); });
+  // Safety net: anyone the walk above could not reach still gets a card
+  ids.forEach(function (id) {
+    if (!renderedIds[id]) wrap.appendChild(buildUnitLi([id], maps, usedSpouses));
+  });
   root.appendChild(wrap);
+  // First render on a phone: shrink the tree so the whole family fits
+  if (!zoomTouched) {
+    var avail = document.getElementById("treeWrap").clientWidth - 24;
+    setZoom(1);
+    var full = wrap.scrollWidth;
+    if (full > avail) setZoom(Math.max(0.5, Math.floor(avail / full * 10) / 10));
+  }
 
   renderPending();
+  renderEvents();
+  fillNameList();
 }
 
 function mkCard(id) {
@@ -445,6 +500,8 @@ function mkCard(id) {
   var nm = document.createElement("div"); nm.className = "card-name"; nm.textContent = m.name;
   card.appendChild(avWrap); card.appendChild(nm);
   if (m.role) { var rl = document.createElement("div"); rl.className = "card-role"; rl.textContent = m.role; card.appendChild(rl); }
+  var age = ageOf(m.dob);
+  if (age !== null) { var ag = document.createElement("div"); ag.className = "card-age"; ag.textContent = age + " saal"; card.appendChild(ag); }
   card.addEventListener("click", function () { openDetail(id); });
   return card;
 }
@@ -458,6 +515,11 @@ function renderPending() {
   S.pending.forEach(function (p) {
     var chip = document.createElement("div"); chip.className = "pending-chip";
     chip.textContent = p.name + " \u2014 " + (p.reason || "could not be placed");
+    if (p.suggestion) {
+      var sg = document.createElement("span"); sg.className = "sugg";
+      sg.textContent = " \u00b7 Shayad: " + p.suggestion + "?";
+      chip.appendChild(sg);
+    }
     list.appendChild(chip);
   });
 }
@@ -469,8 +531,14 @@ function openDetail(id) {
     if (r.t === "parent" && r.fr === id) children.push(r.to);
     if (r.t === "parent" && r.to === id) parents.push(r.fr);
     if (r.t === "spouse") { var o = r.fr === id ? r.to : (r.to === id ? r.fr : null); if (o) spouses.push(o); }
-    if (r.t === "sibling") { var o2 = r.fr === id ? r.to : (r.to === id ? r.fr : null); if (o2) siblings.push(o2); }
   });
+  siblings = trueSiblingsOf(id);
+  var relToMe = "";
+  if (S.members[ME_ID] && id !== ME_ID) {
+    var d = describeRelation(ME_ID, id);
+    if (d) relToMe = '<div class="dp-rel">' + escapeHtml(S.members[ME_ID].name.split(" ")[0]) + ' ke <b>' + escapeHtml(d.word) + "</b></div>";
+  }
+  var age = ageOf(m.dob);
   function chips(list) {
     if (!list.length) return '<span style="color:var(--text3);font-size:.75rem">Koi nahi</span>';
     return list.map(function (rid) {
@@ -484,7 +552,8 @@ function openDetail(id) {
     '<img class="dp-avatar" src="' + avSrc + '" onerror="this.src=\'' + DEFAULT_AVT + '\'" alt="">' +
     '<div class="dp-name">' + escapeHtml(m.name) + "</div>" +
     (m.role ? '<div class="dp-role">' + escapeHtml(m.role) + "</div>" : "") +
-    (m.dob ? '<div class="dp-bio">Janam: ' + escapeHtml(m.dob) + "</div>" : "") +
+    relToMe +
+    (m.dob ? '<div class="dp-bio">Janam: ' + escapeHtml(m.dob) + (age !== null ? " (" + age + " saal)" : "") + "</div>" : "") +
     (m.marriage ? '<div class="dp-bio">Vivah: ' + escapeHtml(m.marriage) + "</div>" : "") +
     (m.bio ? '<div class="dp-bio">' + escapeHtml(m.bio) + "</div>" : "") +
     '<div class="dp-sec"><h4>Mata-Pita</h4>' + chips(parents) + "</div>" +
@@ -500,12 +569,223 @@ function escapeHtml(s) {
   });
 }
 
+/* ---------- Relationship engine (Hindi kinship words) ---------- */
+// Walks the graph from A to B and names what B is to A, e.g. "Chacha",
+// "Bua", "Mama", "Bhabhi". Steps: U = to a parent, D = to a child,
+// S = to spouse, B = to sibling. Gender matters in Hindi, so it uses the
+// Gender column (or what the relation type implies) and shows both forms
+// when gender is unknown.
+function relNeighbours(id) {
+  var out = [];
+  S.rels.forEach(function (r) {
+    if (r.t === "parent") {
+      if (r.to === id) out.push({ id: r.fr, s: "U" });
+      if (r.fr === id) out.push({ id: r.to, s: "D" });
+    } else if (r.t === "spouse") {
+      if (r.fr === id) out.push({ id: r.to, s: "S" });
+      if (r.to === id) out.push({ id: r.fr, s: "S" });
+    } else if (r.t === "sibling") {
+      if (r.fr === id) out.push({ id: r.to, s: "B" });
+      if (r.to === id) out.push({ id: r.fr, s: "B" });
+    }
+  });
+  return out;
+}
+
+function relPath(a, b) {
+  if (a === b) return [];
+  var prev = {}, q = [a]; prev[a] = null;
+  while (q.length) {
+    var cur = q.shift();
+    var nb = relNeighbours(cur);
+    for (var i = 0; i < nb.length; i++) {
+      var n = nb[i];
+      if (prev[n.id] !== undefined) continue;
+      prev[n.id] = { from: cur, s: n.s };
+      if (n.id === b) {
+        var path = [], x = b;
+        while (prev[x]) { path.unshift({ s: prev[x].s, id: x }); x = prev[x].from; }
+        return path;
+      }
+      q.push(n.id);
+    }
+  }
+  return null;
+}
+
+// Collapse equivalent hops: parent->child = sibling, parent->spouse = parent,
+// spouse->child = child.
+function normalisePath(path) {
+  var out = path.slice(), changed = true;
+  while (changed) {
+    changed = false;
+    for (var i = 0; i < out.length - 1; i++) {
+      var p = out[i].s + out[i + 1].s;
+      if (p === "UD") { out.splice(i, 2, { s: "B", id: out[i + 1].id }); changed = true; break; }
+      if (p === "US") { out.splice(i, 2, { s: "U", id: out[i + 1].id }); changed = true; break; }
+      if (p === "SD") { out.splice(i, 2, { s: "D", id: out[i + 1].id }); changed = true; break; }
+    }
+  }
+  return out;
+}
+
+function g(id) { return (S.members[id] && S.members[id].gender) || ""; }
+function pick(gender, m, f) { return gender === "M" ? m : gender === "F" ? f : m + "/" + f; }
+
+function relationWord(aId, path) {
+  var key = path.map(function (p) { return p.s; }).join("");
+  var last = path.length ? path[path.length - 1].id : aId;
+  var gl = g(last), g0 = path[0] ? g(path[0].id) : "", ga = g(aId);
+  switch (key) {
+    case "U": return pick(gl, "Pita", "Mata");
+    case "D": return pick(gl, "Beta", "Beti");
+    case "S": return pick(gl, "Pati", "Patni");
+    case "B": return pick(gl, "Bhai", "Behen");
+    case "UU": return g0 === "F" ? pick(gl, "Nana", "Nani") : g0 === "M" ? pick(gl, "Dada", "Dadi") : pick(gl, "Dada/Nana", "Dadi/Nani");
+    case "UUU": return g0 === "F" ? pick(gl, "Parnana", "Parnani") : pick(gl, "Pardada", "Pardadi");
+    case "DD": return g0 === "F" ? pick(gl, "Nati", "Natin") : g0 === "M" ? pick(gl, "Pota", "Poti") : pick(gl, "Pota/Nati", "Poti/Natin");
+    case "DDD": return pick(gl, "Parpota", "Parpoti");
+    case "UB": return g0 === "F" ? pick(gl, "Mama", "Mausi") : g0 === "M" ? pick(gl, "Chacha/Tau", "Bua") : pick(gl, "Chacha/Mama", "Bua/Mausi");
+    case "UBS": var gs = g(path[1].id);
+      if (g0 === "M") return gs === "M" ? "Chachi/Tai" : gs === "F" ? "Fufa" : pick(gl, "Fufa", "Chachi/Tai");
+      if (g0 === "F") return gs === "M" ? "Mami" : gs === "F" ? "Mausa" : pick(gl, "Mausa", "Mami");
+      return pick(gl, "Fufa/Mausa", "Chachi/Mami");
+    case "UBD": return "Cousin " + pick(gl, "Bhai", "Behen");
+    case "UUB": return "Dada/Nana ke " + pick(gl, "Bhai", "Behen");
+    case "BD": var gb = g(path[0].id);
+      return gb === "F" ? pick(gl, "Bhanja", "Bhanji") : gb === "M" ? pick(gl, "Bhatija", "Bhatiji") : pick(gl, "Bhatija/Bhanja", "Bhatiji/Bhanji");
+    case "BS": var gb2 = g(path[0].id);
+      return gb2 === "M" ? "Bhabhi" : gb2 === "F" ? "Jija" : pick(gl, "Jija", "Bhabhi");
+    case "SBD": var gsb = g(path[1].id);
+      return gsb === "F" ? pick(gl, "Bhanja", "Bhanji") : gsb === "M" ? pick(gl, "Bhatija", "Bhatiji") : pick(gl, "Bhatija/Bhanja", "Bhatiji/Bhanji");
+    case "SU": return pick(gl, "Sasur", "Saas");
+    case "DS": return pick(gl, "Damad", "Bahu");
+    case "SB":
+      if (ga === "M") return pick(gl, "Saala", "Saali");
+      if (ga === "F") return pick(gl, "Devar/Jeth", "Nanad");
+      return pick(gl, "Saala/Devar", "Saali/Nanad");
+    case "BSB": return "Bhai/Behen ke " + pick(gl, "Saale", "Saali");
+    case "DSU": return "Samdhi" + (gl === "F" ? "n" : "");
+  }
+  return null;
+}
+
+var STEP_WORD = { U: "Mata-Pita", D: "Santaan", S: "Jeevan Saathi", B: "Bhai-Behen" };
+function describeRelation(aId, bId) {
+  if (aId === bId) return { word: "Same vyakti", path: [] };
+  var raw = relPath(aId, bId);
+  if (!raw) return null;
+  var path = normalisePath(raw);
+  var word = relationWord(aId, path);
+  var chain = path.map(function (p) {
+    var m = S.members[p.id];
+    return STEP_WORD[p.s] + " (" + (m ? m.name : "?") + ")";
+  }).join(" → ");
+  return { word: word || "door ke rishtedaar", chain: chain, path: path };
+}
+
+/* ---------- Upcoming birthdays / anniversaries ---------- */
+function parseYMD(s) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || "");
+  return m ? { y: +m[1], mo: +m[2] - 1, d: +m[3] } : null;
+}
+function daysUntil(p) {
+  var now = new Date(); now.setHours(0, 0, 0, 0);
+  var next = new Date(now.getFullYear(), p.mo, p.d);
+  if (next < now) next = new Date(now.getFullYear() + 1, p.mo, p.d);
+  return { days: Math.round((next - now) / 86400000), year: next.getFullYear() };
+}
+function ageOf(dob) {
+  var p = parseYMD(dob); if (!p) return null;
+  var now = new Date(), a = now.getFullYear() - p.y;
+  if (now.getMonth() < p.mo || (now.getMonth() === p.mo && now.getDate() < p.d)) a--;
+  return a >= 0 && a < 130 ? a : null;
+}
+function renderEvents() {
+  var sec = document.getElementById("eventsSection"), list = document.getElementById("eventsList");
+  list.innerHTML = "";
+  var items = [], seenAnniv = {};
+  Object.keys(S.members).forEach(function (id) {
+    var m = S.members[id];
+    var b = parseYMD(m.dob);
+    if (b) { var u = daysUntil(b); if (u.days <= 30) items.push({ id: id, days: u.days, label: "\u{1F382} " , text: m.name, extra: (u.year - b.y) + " saal" }); }
+    var mr = parseYMD(m.marriage);
+    if (mr) {
+      var sp = null; S.rels.forEach(function (r) { if (r.t === "spouse" && (r.fr === id || r.to === id)) sp = r.fr === id ? r.to : r.fr; });
+      var key = [id, sp].sort().join("|") + m.marriage;
+      if (seenAnniv[key]) return; seenAnniv[key] = true;
+      var u2 = daysUntil(mr);
+      if (u2.days <= 30) items.push({ id: id, days: u2.days, label: "\u{1F48D} ", text: m.name + (sp && S.members[sp] ? " & " + S.members[sp].name : ""), extra: (u2.year - mr.y) + "vi saalgirah" });
+    }
+  });
+  items.sort(function (a, b) { return a.days - b.days; });
+  if (!items.length) { sec.hidden = true; return; }
+  sec.hidden = false;
+  items.slice(0, 12).forEach(function (it) {
+    var chip = document.createElement("button"); chip.type = "button";
+    chip.className = "event-chip" + (it.days === 0 ? " today" : "");
+    var when = it.days === 0 ? "Aaj!" : it.days === 1 ? "Kal" : it.days + " din mein";
+    chip.innerHTML = it.label + "<b></b> <span class=\"ex\"></span> <span class=\"when\"></span>";
+    chip.querySelector("b").textContent = it.text;
+    chip.querySelector(".ex").textContent = "· " + it.extra;
+    chip.querySelector(".when").textContent = when;
+    chip.addEventListener("click", function () { focusMember(it.id); });
+    list.appendChild(chip);
+  });
+}
+
+/* ---------- Search, suggestions, zoom ---------- */
+function editDistance(a, b) {
+  a = a.toLowerCase(); b = b.toLowerCase();
+  var dp = []; for (var i = 0; i <= a.length; i++) { dp[i] = [i]; }
+  for (var j = 1; j <= b.length; j++) dp[0][j] = j;
+  for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++)
+    dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return dp[a.length][b.length];
+}
+function closestName(q) {
+  var best = null, bestD = 1e9;
+  Object.keys(S.members).forEach(function (id) {
+    var n = S.members[id].name, d = editDistance(q.trim(), n.trim());
+    // also match on first name alone ("Rangeshwar" vs full name)
+    if (n.toLowerCase().indexOf(q.trim().toLowerCase()) === 0) d = Math.min(d, 1);
+    if (d < bestD) { bestD = d; best = n; }
+  });
+  return bestD <= Math.max(2, Math.floor(q.length / 3)) ? best : null;
+}
+function fillNameList() {
+  var dl = document.getElementById("memberNames"); dl.innerHTML = "";
+  Object.keys(S.members).map(function (id) { return S.members[id].name; }).sort().forEach(function (n) {
+    var o = document.createElement("option"); o.value = n; dl.appendChild(o);
+  });
+}
+function focusMember(id) {
+  var card = document.querySelector('.member-card[data-id="' + id + '"]');
+  if (!card) return;
+  document.querySelectorAll(".member-card.hit").forEach(function (c) { c.classList.remove("hit"); });
+  card.classList.add("hit");
+  card.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+}
+function searchMember(q) {
+  q = (q || "").trim().toLowerCase(); if (!q) return;
+  var ids = Object.keys(S.members), hit = null;
+  for (var i = 0; i < ids.length && !hit; i++) if (S.members[ids[i]].name.toLowerCase() === q) hit = ids[i];
+  for (i = 0; i < ids.length && !hit; i++) if (S.members[ids[i]].name.toLowerCase().indexOf(q) !== -1) hit = ids[i];
+  if (hit) focusMember(hit); else toast("\"" + q + "\" tree mein nahi mila", "error");
+}
+var zoom = 1, zoomTouched = false;
+function setZoom(z) {
+  zoom = Math.min(1.6, Math.max(0.4, Math.round(z * 10) / 10));
+  document.getElementById("treeRoot").style.setProperty("--zoom", zoom);
+  document.getElementById("zoomReset").textContent = Math.round(zoom * 100) + "%";
+}
+
 /* ---------- Load data ---------- */
 function loadData() {
   if (!APPS_SCRIPT_URL) {
     buildData([]);
     renderTree();
-    showNotice("Preview mode: sirf shuru ke 5 members dikh rahe hain. Apps Script URL jodo js/app.js mein (APPS_SCRIPT_URL) taaki form submissions yahan aayein.");
+    showNotice("Preview mode: sirf shuru ke " + SEED_MEMBERS.length + " members dikh rahe hain. Apps Script URL jodo js/app.js mein (APPS_SCRIPT_URL) taaki form submissions yahan aayein.");
     return;
   }
   fetch(APPS_SCRIPT_URL + "?t=" + Date.now())
@@ -561,12 +841,23 @@ function submitForm(e) {
     relatedTo: f.fRelTo.value.trim(),
     dob: f.fDob.value,
     marriage: f.fMarriage.value,
-    bio: f.fBio.value.trim()
+    bio: f.fBio.value.trim(),
+    gender: f.fGender.value
   };
   if (!base.name || !base.relationshipType || !base.relatedTo) {
     toast("Naam, Relationship Type, aur Related To zaroori hain", "error");
     return;
   }
+  if (!findMemberByName(base.relatedTo)) {
+    var sugg = closestName(base.relatedTo);
+    if (sugg && !f.dataset.warned) {
+      f.dataset.warned = "1";
+      f.fRelTo.value = sugg;
+      toast('"' + base.relatedTo + '" nahi mila \u2014 kya aapka matlab "' + sugg + '" tha? Theek ho to dobara Jama karein.', "error");
+      return;
+    }
+  }
+  delete f.dataset.warned;
   var btn = document.getElementById("submitBtn");
   var file = f.fImg.files && f.fImg.files[0];
 
@@ -586,6 +877,7 @@ function submitForm(e) {
         toast("Jud gaye! Tree mein dikhega thodi der mein.", "success");
         if (data.photoWarning) toast("Photo save nahi hui: " + data.photoWarning, "error");
         f.reset();
+        delete f.dataset.warned;
         loadData();
       })
       .catch(function () {
@@ -620,6 +912,34 @@ document.addEventListener("DOMContentLoaded", function () {
   document.getElementById("detailClose").addEventListener("click", function () { document.getElementById("memberOverlay").hidden = true; });
   document.getElementById("memberOverlay").addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") document.getElementById("memberOverlay").hidden = true; });
+
+  document.getElementById("btnShare").addEventListener("click", function () {
+    var url = location.href.split("#")[0];
+    var text = "Hamare parivar ka family tree \u{1F33F} \u2014 apna naam jodiye aur dekhiye sab kaise jude hain: " + url;
+    if (navigator.share) { navigator.share({ title: document.title, text: text, url: url }).catch(function () {}); }
+    else window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
+  });
+  var si = document.getElementById("searchInput");
+  si.addEventListener("change", function () { searchMember(si.value); });
+  si.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); searchMember(si.value); } });
+  document.getElementById("zoomIn").addEventListener("click", function () { zoomTouched = true; setZoom(zoom + 0.1); });
+  document.getElementById("zoomOut").addEventListener("click", function () { zoomTouched = true; setZoom(zoom - 0.1); });
+  document.getElementById("zoomReset").addEventListener("click", function () { zoomTouched = true; setZoom(1); });
+  document.getElementById("relFind").addEventListener("click", function () {
+    var out = document.getElementById("relResult");
+    var a = findMemberByName(document.getElementById("relA").value || "");
+    var b = findMemberByName(document.getElementById("relB").value || "");
+    out.hidden = false;
+    if (!a || !b) { out.textContent = "Dono naam tree mein se chunein (suggestion list se)."; return; }
+    var d = describeRelation(a, b);
+    if (!d) { out.textContent = "In dono ke beech abhi tree mein koi rishta nahi juda hai."; return; }
+    out.innerHTML = "";
+    var line = document.createElement("div");
+    line.appendChild(document.createTextNode(S.members[b].name + " \u2014 " + S.members[a].name + " ke "));
+    var w = document.createElement("span"); w.className = "rel-word"; w.textContent = d.word; line.appendChild(w);
+    var path = document.createElement("div"); path.className = "rel-path"; path.textContent = S.members[a].name + " \u2192 " + d.chain;
+    out.appendChild(line); out.appendChild(path);
+  });
 
   try { if (localStorage.getItem("ftTheme") === "light") document.body.classList.add("light"); } catch (e) {}
 

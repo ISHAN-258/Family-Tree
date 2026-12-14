@@ -39,6 +39,23 @@ against names already in the tree (seed members + earlier submissions). No match
 the page instead of vanishing, so you can fix a typo in the Sheet and hit
 Refresh.
 
+## Features
+- **Branching tree** with parent→child lines, spouse bars and sibling links; zoom buttons, and it shrinks itself to fit on phones.
+- **Search** — type a name, the card is highlighted and scrolled into view.
+- **Rishta Khojein** — pick any two people and it names the relation in Hindi
+  (Chacha, Bua, Mama, Mausi, Bhabhi, Jija, Sasur, Bhatija, Pota, Nani…) and shows the path.
+  Tapping any member also shows how they are related to you (`ME_ID` in `js/app.js`).
+- **Aane wale din** — birthdays and wedding anniversaries in the next 30 days.
+- **Typo help** — "Related To" suggests names from the tree; a near-miss asks
+  "kya aapka matlab … tha?"; Pending entries show a "Shayad: …?" suggestion.
+- **Gender** (optional) picks the right Hindi word; Uncle/Aunt/Nephew/Niece imply it.
+- **Share** button (WhatsApp / phone share sheet) and a clean print layout.
+
+## Updating an existing deployment
+`Code.gs` now also saves a **Gender** column (added to row 1 automatically) and
+cleans the input. Paste the new `Code.gs`, then **Deploy → Manage deployments →
+Edit → Version: New version → Deploy** — the /exec URL stays the same.
+
 ## Notes
 - Data lives in your Google Sheet — nothing is stored on the page itself.
 - Refresh button re-fetches from Apps Script; the page also fetches once on load.
