@@ -1,0 +1,139 @@
+// Every change to a tree goes through applyOp, on the server and in local mode,
+// so the same rules hold everywhere. Throws OpError with a Hinglish message.
+
+import { parentsOf, isAncestor, hasRel, spousesOf } from "./graph.js";
+
+export class OpError extends Error {}
+
+export const LIMITS = { people: 3000, name: 80, text: 600, photoBytes: 220_000 };
+const EDITABLE = ["name", "gender", "born", "died", "place", "bio", "photo", "phoneHidden"];
+const ADMIN_OPS = new Set(["delete", "removeRel", "rename", "mergeAny"]);
+
+function cleanStr(v, max) {
+  return typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max) : "";
+}
+
+function cleanPerson(p, now) {
+  if (!p || typeof p.id !== "string" || !/^[\w-]{2,40}$/.test(p.id)) throw new OpError("Galat vyakti id.");
+  const photo = typeof p.photo === "string" ? p.photo : "";
+  const okData = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo) && photo.length <= LIMITS.photoBytes;
+  const okUrl = /^https:\/\/[^\s"'<>]{8,500}$/.test(photo);
+  if (photo && !okData && !okUrl) {
+    throw new OpError("Photo bahut badi hai ya sahi format mein nahi.");
+  }
+  const gender = ["M", "F"].includes(p.gender) ? p.gender : "";
+  const name = cleanStr(p.name, LIMITS.name);
+  return {
+    id: p.id, name, gender,
+    born: cleanStr(p.born, 10), died: cleanStr(p.died, 10),
+    place: cleanStr(p.place, LIMITS.name), bio: cleanStr(p.bio, LIMITS.text),
+    photo, placeholder: !!p.placeholder && !name,
+    hint: cleanStr(p.hint, LIMITS.name),
+    createdAt: typeof p.createdAt === "number" ? p.createdAt : now,
+  };
+}
+
+function checkRel(t, r) {
+  if (!r || !["parent", "spouse"].includes(r.t)) throw new OpError("Galat rishta.");
+  if (!t.people[r.a] || !t.people[r.b]) throw new OpError("Rishte mein koi vyakti tree mein nahi hai.");
+  if (r.a === r.b) throw new OpError("Koi khud se rishta nahi rakh sakta.");
+  if (hasRel(t, r.a, r.b, r.t)) return false; // already there
+  if (r.t === "parent") {
+    if (parentsOf(t, r.b).length >= 2) throw new OpError("Ek vyakti ke do se zyada mata-pita nahi ho sakte.");
+    if (r.a === r.b || isAncestor(t, r.b, r.a)) throw new OpError("Yeh rishta ulta pad raha hai (koi apne hi purvaj ka mata-pita nahi ho sakta).");
+    if (hasRel(t, r.a, r.b, "spouse")) throw new OpError("Pati-patni mata-pita aur santaan nahi ho sakte.");
+  } else {
+    if (isAncestor(t, r.a, r.b) || isAncestor(t, r.b, r.a)) throw new OpError("Purvaj aur santaan pati-patni nahi ho sakte.");
+  }
+  return true;
+}
+
+/** Returns a NEW tree with the op applied. `isAdmin` unlocks admin ops. */
+export function applyOp(tree, op, { isAdmin = false, now = Date.now() } = {}) {
+  if (!op || typeof op.type !== "string") throw new OpError("Galat request.");
+  if (ADMIN_OPS.has(op.type) && !isAdmin) throw new OpError("Yeh sirf tree ke admin kar sakte hain.");
+  const t = { ...tree, people: { ...tree.people }, rels: [...tree.rels] };
+
+  switch (op.type) {
+    case "batch": {
+      const people = Array.isArray(op.people) ? op.people : [];
+      const rels = Array.isArray(op.rels) ? op.rels : [];
+      if (people.length > 20 || rels.length > 40) throw new OpError("Ek baar mein itne log nahi jod sakte.");
+      if (Object.keys(t.people).length + people.length > LIMITS.people) throw new OpError("Tree bhar gaya hai.");
+      for (const p of people) {
+        if (t.people[p.id]) throw new OpError("Yeh vyakti pehle se hai.");
+        t.people[p.id] = cleanPerson(p, now);
+      }
+      for (const r of rels) {
+        const rel = { a: r.a, b: r.b, t: r.t };
+        if (checkRel(t, rel)) t.rels.push(rel);
+      }
+      break;
+    }
+    case "update": {
+      const cur = t.people[op.id];
+      if (!cur) throw new OpError("Vyakti nahi mila.");
+      const patch = {};
+      for (const k of EDITABLE) if (op.patch && k in op.patch) patch[k] = op.patch[k];
+      const next = cleanPerson({ ...cur, ...patch, placeholder: cur.placeholder }, now);
+      if (next.name) next.placeholder = false;
+      t.people[op.id] = next;
+      break;
+    }
+    case "addRel": {
+      const rel = { a: op.a, b: op.b, t: op.t };
+      if (checkRel(t, rel)) t.rels.push(rel);
+      break;
+    }
+    case "removeRel": {
+      t.rels = t.rels.filter((r) => !(r.t === op.t && ((r.a === op.a && r.b === op.b) || (op.t === "spouse" && r.a === op.b && r.b === op.a))));
+      break;
+    }
+    case "delete": {
+      if (!t.people[op.id]) throw new OpError("Vyakti nahi mila.");
+      delete t.people[op.id];
+      t.rels = t.rels.filter((r) => r.a !== op.id && r.b !== op.id);
+      break;
+    }
+    case "merge":
+    case "mergeAny": {
+      // `drop` becomes `keep`. Anyone may merge a placeholder into a real person
+      // ("yeh wahi hain"); merging two real people needs the admin (mergeAny).
+      const keep = t.people[op.keep], drop = t.people[op.drop];
+      if (!keep || !drop || op.keep === op.drop) throw new OpError("Merge ke liye do alag log chahiye.");
+      if (op.type === "merge" && !drop.placeholder && !isAdmin) throw new OpError("Do asli logon ko sirf admin jod sakte hain.");
+      const merged = { ...keep };
+      for (const k of EDITABLE) if (!merged[k] && drop[k]) merged[k] = drop[k];
+      merged.placeholder = keep.placeholder && drop.placeholder && !merged.name;
+      t.people[op.keep] = merged;
+      delete t.people[op.drop];
+      const moved = tree.rels.map((r) => ({ ...r, a: r.a === op.drop ? op.keep : r.a, b: r.b === op.drop ? op.keep : r.b }));
+      t.rels = [];
+      for (const r of moved) {
+        if (r.a === r.b) continue;
+        if (t.rels.some((x) => x.t === r.t && ((x.a === r.a && x.b === r.b) || (r.t === "spouse" && x.a === r.b && x.b === r.a)))) continue;
+        t.rels.push(r);
+      }
+      // the result must still make sense
+      for (const id of Object.keys(t.people)) if (parentsOf(t, id).length > 2) throw new OpError("Merge ke baad kisi ke do se zyada mata-pita ho jaate. Pehle ek rishta hatayein.");
+      for (const r of t.rels) if (r.t === "parent" && isAncestor(t, r.b, r.a)) throw new OpError("Merge se rishta ulta pad jaata hai.");
+      break;
+    }
+    case "rename": {
+      const name = cleanStr(op.name, LIMITS.name);
+      if (!name) throw new OpError("Tree ka naam khaali nahi ho sakta.");
+      t.name = name;
+      break;
+    }
+    default:
+      throw new OpError("Anjaan request.");
+  }
+  t.updatedAt = now;
+  return t;
+}
+
+export function emptyTree(id, name) {
+  return { id, name: name || "Hamara Parivar", people: {}, rels: [], createdAt: Date.now(), updatedAt: Date.now() };
+}
+
+export { spousesOf };
