@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import { relationBetween } from "../model/relations.js";
 import { displayName, firstName } from "../model/graph.js";
 import { importRows } from "../model/importOld.js";
-import { Avatar, Modal, PersonPicker } from "./ui.jsx";
-import { adminKeyFor, saveAdminKey } from "../store.js";
+import { upcomingEvents } from "../model/events.js";
+import { Avatar, Modal, PersonPicker, AuthForm } from "./ui.jsx";
+import { addAdmin, getAuth, logout } from "../store.js";
 
 const OLD_SHEET_URL = "https://script.google.com/macros/s/AKfycbxTtxgCaAkLskkjY9_J7j3L62TYOPqgRhhHNMgM_NMfbTvRbGe6BqJAhqG8EzDmNVpw/exec";
 
@@ -47,29 +48,32 @@ function Picked({ p, onClear }) {
   );
 }
 
-function nextDate(mmdd) {
-  const now = new Date(); now.setHours(0, 0, 0, 0);
-  let d = new Date(now.getFullYear(), +mmdd.slice(0, 2) - 1, +mmdd.slice(3, 5));
-  if (d < now) d = new Date(now.getFullYear() + 1, d.getMonth(), d.getDate());
-  return { d, days: Math.round((d - now) / 864e5) };
+const EV_WORD = {
+  birthday: (n, y) => `${n} ka janmdin${y ? `, ${y} saal` : ""}`,
+  anniversary: (n, y) => `${n} ki shaadi ki saalgirah${y ? `, ${y} saal` : ""}`,
+  punyatithi: (n, y) => `${n} ki punyatithi${y ? `, ${y} saal` : ""}`,
+};
+const EV_ICON = { birthday: "🎂", anniversary: "💐", punyatithi: "🪔" };
+export function eventText(tree, e) {
+  const names = e.ids.map((id) => firstName(tree.people[id])).join(" aur ");
+  return EV_WORD[e.type](names + (e.type === "punyatithi" ? "" : " ji"), e.years);
 }
+export const eventIcon = (e) => EV_ICON[e.type];
+const whenText = (e) => (e.days === 0 ? "Aaj" : e.days === 1 ? "Kal" : `${e.days} din baad`);
 
-export function Birthdays({ tree, onClose, onSelect }) {
-  const list = useMemo(() => Object.values(tree.people)
-    .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.born || "") && !p.died)
-    .map((p) => ({ p, ...nextDate(p.born.slice(5)), age: new Date().getFullYear() - +p.born.slice(0, 4) }))
-    .sort((x, y) => x.days - y.days).slice(0, 30), [tree]);
+export function Events({ tree, onClose, onSelect }) {
+  const list = useMemo(() => upcomingEvents(tree, { withinDays: 60 }), [tree]);
   return (
-    <Modal title="Aane wale janmdin" onClose={onClose}>
-      {!list.length && <p className="note">Kisi ki poori janm tithi (jaise 1998-05-21) nahi bhari gayi hai. Kisi par tap karke "Badlein" se jodiye.</p>}
+    <Modal title="Aane wale din" onClose={onClose}>
+      {!list.length && <p className="note">Agle 2 mahine mein koi janmdin, saalgirah ya punyatithi nahi mili. Poori tareekh (jaise 1998-05-21) bharne par yahan dikhegi.</p>}
       <ul className="bdays">
-        {list.map(({ p, d, days, age }) => (
-          <li key={p.id}>
-            <button className="pick-row" onClick={() => { onSelect(p.id); onClose(); }}>
-              <Avatar person={p} size={40} />
+        {list.map((e, i) => (
+          <li key={i}>
+            <button className="pick-row" onClick={() => { onSelect(e.ids[0]); onClose(); }}>
+              <span className="ev-icon" aria-hidden="true">{eventIcon(e)}</span>
               <span className="pick-text">
-                <span className="pick-name">{displayName(p)}</span>
-                <span className="pick-sub">{d.toLocaleDateString("hi-IN", { day: "numeric", month: "long" })} · {days === 0 ? "Aaj!" : days === 1 ? "Kal" : `${days} din baad`} · {days === 0 ? age : age + (d.getFullYear() > new Date().getFullYear() ? 1 : 0)} saal</span>
+                <span className="pick-name">{eventText(tree, e)}</span>
+                <span className="pick-sub">{whenText(e)}, {e.date.toLocaleDateString("hi-IN", { day: "numeric", month: "long" })}</span>
               </span>
             </button>
           </li>
@@ -108,9 +112,10 @@ export function LinkPeople({ tree, onClose, onSend, toast }) {
   );
 }
 
-export function Menu({ tree, isAdmin, mode, onClose, onSend, onReplaceTree, toast, onOpen }) {
+export function Menu({ tree, isAdmin, mode, onClose, onSend, onReplaceTree, toast, onOpen, onLoggedIn }) {
   const [name, setName] = useState(tree.name);
-  const [key, setKey] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
+  const user = getAuth()?.user;
   const [url, setUrl] = useState(OLD_SHEET_URL);
   const [mergeA, setMergeA] = useState(null);
   const [mergeB, setMergeB] = useState(null);
@@ -160,6 +165,11 @@ export function Menu({ tree, isAdmin, mode, onClose, onSend, onReplaceTree, toas
       </section>
 
       <section className="menu-sec">
+        <h3>Is tree ke admin</h3>
+        <p className="small">{(tree.admins || []).map((a) => a.name + (a.owner ? " (banane wale)" : "")).join(", ") || "Koi nahi"}. Admin kisi ki bhi jaankari badal sakte hain, galat entry hata sakte hain aur do entry ek kar sakte hain. Baaki sab log jud sakte hain aur jaankari bhar sakte hain.</p>
+      </section>
+
+      <section className="menu-sec">
         <h3>Doosra tree kholiye</h3>
         <button className="btn ghost" onClick={() => onOpen(null)}>Shuruaati page</button>
       </section>
@@ -197,27 +207,29 @@ export function Menu({ tree, isAdmin, mode, onClose, onSend, onReplaceTree, toas
             </div>
           </section>
 
+          {mode === "cloud" && (
+            <section className="menu-sec">
+              <h3>Ek aur admin jodiye</h3>
+              <p className="small">Jinka site par account ho, unka email likhiye. Yeh sirf tree banane wale kar sakte hain.</p>
+              <div className="row">
+                <input type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="email@example.com" aria-label="Naye admin ka email" />
+                <button className="btn" onClick={async () => { try { onReplaceTree(await addAdmin(tree.id, adminEmail)); setAdminEmail(""); toast("Admin jud gaye."); } catch (e) { toast(e.message, "bad"); } }}>Jodiye</button>
+              </div>
+            </section>
+          )}
+
           <section className="menu-sec">
             <h3>Backup</h3>
             <button className="btn ghost" onClick={exportJson}>Poora tree download (JSON)</button>
-            {mode === "cloud" && (
-              <details className="small">
-                <summary>Admin key (doosre phone par admin banne ke liye)</summary>
-                <code className="key">{adminKeyFor(tree.id)}</code>
-                <p>Yeh key kisi ko na bhejein. Isse tree mein se log hataye ja sakte hain.</p>
-              </details>
-            )}
           </section>
         </>
       ) : (
         mode === "cloud" && (
           <section className="menu-sec">
-            <h3>Admin hain?</h3>
-            <p className="small">Tree banane wale ke paas admin key hoti hai. Woh yahan daaliye.</p>
-            <div className="row">
-              <input value={key} onChange={(e) => setKey(e.target.value)} placeholder="Admin key" aria-label="Admin key" />
-              <button className="btn" onClick={() => { saveAdminKey(tree.id, key); location.reload(); }}>Save</button>
-            </div>
+            <h3>Aap admin hain?</h3>
+            {user
+              ? <p className="small">Aap {user.name} ke naam se login hain, par is tree ke admin nahi. Admin se kahiye ki Menu mein aapka email admin ke roop mein jod dein. <button className="link-btn" onClick={() => { logout(); location.reload(); }}>Logout</button></p>
+              : <AuthForm onDone={onLoggedIn} intro="Tree ke admin yahan login karke admin tools khol sakte hain." />}
           </section>
         )
       )}

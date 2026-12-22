@@ -14,8 +14,10 @@ function base() {
   });
   return t;
 }
+// answers the "already in the tree?" question with "no, new person"
 const join = (t, anchor, key, opts = {}) => {
-  const r = resolveJoin(t, anchor, key, opts);
+  let r = resolveJoin(t, anchor, key, opts);
+  if (r.question?.final) r = resolveJoin(t, anchor, key, { ...opts, choices: { ...(opts.choices || {}), [r.question.step]: "new" } });
   if (r.plan) return { t: applyOp(t, { type: "batch", ...r.plan }), r };
   return { t, r };
 };
@@ -65,8 +67,51 @@ describe("join from anywhere", () => {
     let t = base();
     t = join(t, "s4", "mata", { person: { name: "Sunita" } }).t;
     const r = resolveJoin(t, "s4", "pita", { choices: {}, person: { name: "X" } });
-    // father exists, so the last step must add a new father -> not allowed
-    expect(r.error).toBeTruthy();
+    // father exists: asks "is it him?" and offers no "new father" option
+    expect(r.question.final).toBe(true);
+    expect(r.question.allowNew).toBe(false);
+    expect(r.question.options[0].id).toBe("s3");
+    const r2 = resolveJoin(t, "s4", "pita", { choices: { 0: "s3" }, person: { name: "X" } });
+    expect(r2.sameAs).toBe("s3");
+  });
+});
+
+describe("no duplicates, auto links", () => {
+  it("fills the empty card instead of adding a second father", () => {
+    let t = emptyTree("t", "x");
+    t = applyOp(t, { type: "batch", people: [person("me", "Ishan")], rels: [] });
+    // Dada added first: Papa becomes a placeholder
+    let { t: t1, r } = join(t, "me", "dada", { person: { name: "Shrawan" } });
+    const ph = r.path[1];
+    expect(t1.people[ph].placeholder).toBe(true);
+    // now Papa joins: asked about the empty card, picks it -> filled, no new person
+    const q = resolveJoin(t1, "me", "pita", { person: { name: "Rangeshwar" } });
+    expect(q.question.options[0].id).toBe(ph);
+    const res = resolveJoin(t1, "me", "pita", { person: { name: "Rangeshwar" }, choices: { 0: ph } });
+    const t2 = applyOp(t1, { type: "batch", ...res.plan });
+    expect(Object.keys(t2.people).length).toBe(Object.keys(t1.people).length);
+    expect(t2.people[ph].name).toBe("Rangeshwar");
+    expect(t2.people[ph].placeholder).toBe(false);
+    expect(relationBetween(t2, "me", res.newId).word).toBe("Pita");
+  });
+
+  it("mother added after father becomes his wife and the mother of all his children", () => {
+    let t = base();
+    t = join(t, "s4", "behen", { person: { name: "Riya" } }).t;
+    const riya = Object.values(t.people).find((p) => p.name === "Riya").id;
+    const { t: t2, r } = join(t, "s4", "mata", { person: { name: "Sunita" } });
+    expect(relationBetween(t2, "s3", r.newId).word).toBe("Patni");
+    expect(relationBetween(t2, riya, r.newId).word).toBe("Mata");
+  });
+
+  it("Dada ke bhai sits above Papa as his Chacha, and as Dada for me", () => {
+    let t = base();
+    const { t: t2, r } = join(t, "s4", "dada_bhai", { person: { name: "Ramdev", born: "1950" } });
+    t2.people.s2 = { ...t2.people.s2, born: "1945" };
+    expect(relationBetween(t2, "s3", r.newId).word).toMatch(/Chacha/);
+    expect(relationBetween(t2, "s4", r.newId).word).toBe("Chhote Dada");
+    expect(relationBetween(t2, r.newId, "s2").word).toBe("Bhai");
+    expect(parentsOf(t2, r.newId)).toEqual(["s1"]); // under the same great-grandfather
   });
 });
 

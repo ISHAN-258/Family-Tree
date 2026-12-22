@@ -30,11 +30,62 @@ function remember(tree) {
   ls.set("pv:recent", list.slice(0, 8));
 }
 
-async function api(body, id) {
-  const headers = { "Content-Type": "application/json" };
+// ---- admin login
+export const getAuth = () => ls.get("pv:auth");
+export const logout = () => ls.del("pv:auth");
+
+function headersFor(id) {
+  const h = { "Content-Type": "application/json" };
   const key = id && adminKeyFor(id);
-  if (key) headers["X-Admin-Key"] = key;
-  const r = await fetch("/api/tree", { method: "POST", headers, body: JSON.stringify(body) });
+  if (key && key !== "local") h["X-Admin-Key"] = key;
+  const a = getAuth();
+  if (a?.token) h.Authorization = `Bearer ${a.token}`;
+  return h;
+}
+
+async function authCall(body) {
+  if ((await getMode()) === "local") {
+    // demo mode: an account that lives in this browser only
+    const user = { id: "local", name: body.name || body.email?.split("@")[0] || "Admin", email: body.email || "" };
+    ls.set("pv:auth", { token: "local", user });
+    return user;
+  }
+  const r = await fetch("/api/auth", { method: "POST", headers: headersFor(), body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Server se jawab nahi aaya.");
+  ls.set("pv:auth", { token: j.token, user: j.user });
+  return j.user;
+}
+export const signUp = (name, email, password) => authCall({ action: "signup", name, email, password });
+export const logIn = (email, password) => authCall({ action: "login", email, password });
+
+/** Check the saved login is still valid (cloud mode). */
+export async function refreshAuth() {
+  const a = getAuth();
+  if (!a) return null;
+  if ((await getMode()) === "local") return a.user;
+  try {
+    const r = await fetch("/api/auth", { method: "POST", headers: headersFor(), body: JSON.stringify({ action: "me" }) });
+    if (r.status === 401) { logout(); return null; }
+    const j = await r.json();
+    return j.user || a.user;
+  } catch { return a.user; }
+}
+
+export async function myTrees() {
+  if ((await getMode()) === "local") {
+    return recentTrees().filter((r) => ls.get(`pv:tree:${r.id}`)).map((r) => ({ id: r.id, name: r.name, people: Object.keys(ls.get(`pv:tree:${r.id}`).people).length }));
+  }
+  if (!getAuth()) return [];
+  return (await api({ action: "mine" })).trees;
+}
+
+export async function addAdmin(id, email) {
+  return (await api({ action: "addAdmin", id, email }, id)).tree;
+}
+
+async function api(body, id) {
+  const r = await fetch("/api/tree", { method: "POST", headers: headersFor(id), body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Server se jawab nahi aaya.");
   return j;
@@ -47,25 +98,28 @@ export async function loadTree(id) {
     remember(t);
     return t;
   }
-  const r = await fetch(`/api/tree?id=${encodeURIComponent(id)}`, { cache: "no-store" });
+  const r = await fetch(`/api/tree?id=${encodeURIComponent(id)}`, { cache: "no-store", headers: headersFor(id) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Tree load nahi hua.");
   remember(j.tree);
+  lastAdmin[id] = !!j.isAdmin;
   return j.tree;
 }
+const lastAdmin = {};
 
 export async function createTree(name, person) {
   if ((await getMode()) === "local") {
     const id = Math.random().toString(36).slice(2, 10);
     let t = emptyTree(id, name);
+    t.admins = [{ name: getAuth()?.user?.name || person?.name || "Aap", owner: true }];
     if (person?.name) t = applyOp(t, { type: "batch", people: [{ ...person, id: "p_first" }], rels: [] });
     ls.set(`pv:tree:${id}`, t);
     ls.set(`pv:admin:${id}`, "local");
     remember(t);
     return t;
   }
-  const { tree, adminKey } = await api({ action: "create", name, person });
-  ls.set(`pv:admin:${tree.id}`, adminKey);
+  const { tree } = await api({ action: "create", name, person });
+  lastAdmin[tree.id] = true;
   remember(tree);
   return tree;
 }
@@ -77,18 +131,17 @@ export async function sendOp(id, op) {
     ls.set(`pv:tree:${id}`, t);
     return t;
   }
-  const { tree } = await api({ action: "op", id, op }, id);
+  const { tree, isAdmin } = await api({ action: "op", id, op }, id);
+  lastAdmin[id] = !!isAdmin;
   return tree;
 }
 
+/** Is the current login an admin of this tree? (known after loadTree) */
 export async function isAdmin(id) {
   if ((await getMode()) === "local") return true;
-  if (!adminKeyFor(id)) return false;
-  try { return (await api({ action: "checkAdmin", id }, id)).isAdmin; } catch { return false; }
+  return !!lastAdmin[id];
 }
 
-/** Let the owner open admin tools on another device by pasting the key. */
-export function saveAdminKey(id, key) { ls.set(`pv:admin:${id}`, key.trim()); }
 
 /** Shrink a photo to a small JPEG data URL (stored inside the tree). */
 export function photoToDataUrl(file, max = 360, quality = 0.82) {

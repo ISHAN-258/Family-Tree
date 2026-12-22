@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import TreeCanvas from "./TreeCanvas.jsx";
 import PersonSheet from "./PersonSheet.jsx";
 import JoinWizard from "./JoinWizard.jsx";
-import { RelationFinder, Birthdays, LinkPeople, Menu } from "./Extras.jsx";
+import { RelationFinder, Events, LinkPeople, Menu, eventText, eventIcon } from "./Extras.jsx";
+import { upcomingEvents } from "../model/events.js";
 import { PersonPicker, useToasts } from "./ui.jsx";
 import { loadTree, sendOp, meFor, setMe as saveMe, isAdmin as checkAdmin, getMode } from "../store.js";
 import { components, displayName } from "../model/graph.js";
@@ -21,14 +22,13 @@ export default function TreeView({ treeId, onExit }) {
   const [toast, toastView] = useToasts();
 
   const refresh = useCallback(async (quiet = false) => {
-    try { const t = await loadTree(treeId); setTree(t); setError(""); }
+    try { const t = await loadTree(treeId); setTree(t); setError(""); setAdmin(await checkAdmin(treeId)); }
     catch (e) { if (!quiet) setError(e.message); }
   }, [treeId]);
 
   useEffect(() => {
     refresh();
     getMode().then(setMode);
-    checkAdmin(treeId).then(setAdmin);
     // pick up other people's additions
     const iv = setInterval(() => { if (document.visibilityState === "visible" && !document.querySelector(".modal, .sheet form")) refresh(true); }, 20000);
     return () => clearInterval(iv);
@@ -39,6 +39,7 @@ export default function TreeView({ treeId, onExit }) {
   const send = async (op) => {
     const t = await sendOp(treeId, op);
     setTree(t);
+    setAdmin(await checkAdmin(treeId));
     return t;
   };
 
@@ -64,6 +65,8 @@ export default function TreeView({ treeId, onExit }) {
   const empty = count === 0;
   const parts = components(tree).length;
   const placeholders = Object.values(tree.people).filter((p) => p.placeholder).length;
+  const adminNames = (tree.admins || []).map((a) => a.name).join(", ");
+  const todays = upcomingEvents(tree, { withinDays: 0 });
 
   return (
     <div className="app">
@@ -73,16 +76,25 @@ export default function TreeView({ treeId, onExit }) {
         </button>
         <div className="title">
           <h1>{tree.name}</h1>
-          <p>{count} log{placeholders ? `, ${placeholders} ke naam baaki` : ""}{parts > 1 ? `, ${parts} alag hisse` : ""}</p>
+          <p>{count} log{placeholders ? `, ${placeholders} ke naam baaki` : ""}{adminNames ? <> · <span className="admin-name">Admin: {adminNames}</span></> : null}</p>
         </div>
         <nav className="top-actions">
           <button className="icon-btn" onClick={() => setSearchOpen((s) => !s)} aria-label="Dhoondhiye" title="Dhoondhiye">⌕</button>
           <button className="pill hide-sm" onClick={() => setModal({ type: "finder" })}>Rishta samjhiye</button>
-          <button className="pill hide-sm" onClick={() => setModal({ type: "bdays" })}>Janmdin</button>
+          <button className="pill hide-sm" onClick={() => setModal({ type: "bdays" })}>Aane wale din</button>
           <button className="pill" onClick={share}>Share</button>
           <button className="icon-btn" onClick={() => setModal({ type: "menu" })} aria-label="Menu" title="Menu">☰</button>
         </nav>
       </header>
+
+      {todays.length > 0 && !searchOpen && (
+        <div className="today" role="status">
+          <span className="today-label">Aaj</span>
+          {todays.map((e, i) => (
+            <button key={i} className="today-item" onClick={() => select(e.ids[0])}>{eventIcon(e)} {eventText(tree, e)}</button>
+          ))}
+        </div>
+      )}
 
       {searchOpen && (
         <div className="search-pop">
@@ -132,6 +144,7 @@ export default function TreeView({ treeId, onExit }) {
         <JoinWizard
           tree={tree} anchorId={modal.anchor || null} mode={modal.mode}
           onClose={() => setModal(null)}
+          onSameAs={(id, self) => { setModal(null); if (self) setMe(id); select(id); }}
           onSave={async (op, newId, self) => {
             const t = await send(op);
             setModal(null);
@@ -143,11 +156,11 @@ export default function TreeView({ treeId, onExit }) {
       )}
       {modal?.type === "first" && <FirstPerson onClose={() => setModal(null)} onSave={async (p) => { const t = await send({ type: "batch", people: [p], rels: [] }); setModal(null); setMe(p.id, true); select(p.id); return t; }} />}
       {modal?.type === "finder" && <RelationFinder tree={tree} initialA={modal.a || me} initialB={modal.b} onClose={() => setModal(null)} onShowPath={(path) => { setModal(null); setSelected(null); setHighlight(path); canvas.current?.fit(); }} />}
-      {modal?.type === "bdays" && <Birthdays tree={tree} onClose={() => setModal(null)} onSelect={select} />}
+      {modal?.type === "bdays" && <Events tree={tree} onClose={() => setModal(null)} onSelect={select} />}
       {modal?.type === "link" && <LinkPeople tree={tree} onClose={() => setModal(null)} onSend={send} toast={toast} />}
       {modal?.type === "menu" && (
         <Menu tree={tree} isAdmin={admin} mode={mode} toast={toast} onClose={() => setModal(null)} onSend={send}
-              onReplaceTree={setTree} onOpen={() => onExit()} />
+              onReplaceTree={setTree} onOpen={() => onExit()} onLoggedIn={() => { setModal(null); refresh(); toast("Login ho gaya."); }} />
       )}
 
       {count > 0 && count <= 2 && !modal && !selected && (

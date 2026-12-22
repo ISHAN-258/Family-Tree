@@ -6,7 +6,8 @@ import { parentsOf, isAncestor, hasRel, spousesOf } from "./graph.js";
 export class OpError extends Error {}
 
 export const LIMITS = { people: 3000, name: 80, text: 600, photoBytes: 220_000 };
-const EDITABLE = ["name", "gender", "born", "died", "place", "bio", "photo", "phoneHidden"];
+export const TITLES = ["Shri", "Smt", "Kumari", "Master", "Late"];
+const EDITABLE = ["title", "name", "gender", "born", "died", "place", "bio", "photo", "nickname", "occupation", "education", "married", "native"];
 const ADMIN_OPS = new Set(["delete", "removeRel", "rename", "mergeAny"]);
 
 function cleanStr(v, max) {
@@ -24,8 +25,10 @@ function cleanPerson(p, now) {
   const gender = ["M", "F"].includes(p.gender) ? p.gender : "";
   const name = cleanStr(p.name, LIMITS.name);
   return {
-    id: p.id, name, gender,
-    born: cleanStr(p.born, 10), died: cleanStr(p.died, 10),
+    id: p.id, name, gender, title: TITLES.includes(p.title) ? p.title : "",
+    born: cleanStr(p.born, 10), died: cleanStr(p.died, 10), married: cleanStr(p.married, 10),
+    nickname: cleanStr(p.nickname, 40), occupation: cleanStr(p.occupation, LIMITS.name),
+    education: cleanStr(p.education, LIMITS.name), native: cleanStr(p.native, LIMITS.name),
     place: cleanStr(p.place, LIMITS.name), bio: cleanStr(p.bio, LIMITS.text),
     photo, placeholder: !!p.placeholder && !name,
     hint: cleanStr(p.hint, LIMITS.name),
@@ -63,6 +66,18 @@ export function applyOp(tree, op, { isAdmin = false, now = Date.now() } = {}) {
       for (const p of people) {
         if (t.people[p.id]) throw new OpError("Yeh vyakti pehle se hai.");
         t.people[p.id] = cleanPerson(p, now);
+      }
+      // filling in empty (placeholder) cards found on the way
+      const updates = Array.isArray(op.updates) ? op.updates.slice(0, 5) : [];
+      for (const u of updates) {
+        const cur = t.people[u.id];
+        if (!cur) throw new OpError("Vyakti nahi mila.");
+        if (!cur.placeholder && !isAdmin) throw new OpError("Sirf khaali card bhare ja sakte hain.");
+        const patch = {};
+        for (const k of EDITABLE) if (u.patch && k in u.patch && u.patch[k]) patch[k] = u.patch[k];
+        const next = cleanPerson({ ...cur, ...patch }, now);
+        if (next.name) next.placeholder = false;
+        t.people[u.id] = next;
       }
       for (const r of rels) {
         const rel = { a: r.a, b: r.b, t: r.t };

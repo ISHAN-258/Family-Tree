@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { parentsOf, childrenOf, spousesOf, siblingsOf, displayName, firstName } from "../model/graph.js";
 import { relationBetween } from "../model/relations.js";
 import { photoToDataUrl } from "../store.js";
-import { Avatar, PersonPicker, yearsText } from "./ui.jsx";
+import { Avatar, PersonPicker, yearsText, MoreFields, TitleAndDeath, titledName } from "./ui.jsx";
+import { ageOf, isLate, yearsSince } from "../model/events.js";
 
 export default function PersonSheet({ tree, id, meId, isAdmin, onClose, onSelect, onAddRelative, onSetMe, onSend, onFind, toast }) {
   const p = tree.people[id];
@@ -15,7 +16,16 @@ export default function PersonSheet({ tree, id, meId, isAdmin, onClose, onSelect
   if (!p) return null;
 
   const rel = meId && meId !== id ? relationBetween(tree, meId, id) : null;
-  const startEdit = () => { setForm({ name: p.name, gender: p.gender, born: p.born, died: p.died, place: p.place, bio: p.bio, photo: p.photo }); setEditing(true); };
+  const startEdit = () => {
+    setForm({ title: p.title || "", name: p.name, gender: p.gender, born: p.born, died: p.died, place: p.place, bio: p.bio, photo: p.photo,
+      nickname: p.nickname || "", occupation: p.occupation || "", education: p.education || "", native: p.native || "", married: p.married || "" });
+    setEditing(true);
+  };
+  const age = ageOf(p);
+  const late = isLate(p);
+  const ago = late ? yearsSince(p.died) : null;
+  const umar = age == null ? null : late ? `${age} saal${ago != null ? `, ${ago ? `${ago} saal pehle` : "is saal"} swargvaas` : ""}` : `${age} saal`;
+  const facts = [["Umar", umar], ["Ghar ka naam", p.nickname], ["Kaam", p.occupation], ["Padhai", p.education], ["Paitrik gaon", p.native], ["Shaadi", p.married]].filter(([, v]) => v);
 
   const save = async (e) => {
     e.preventDefault();
@@ -52,7 +62,7 @@ export default function PersonSheet({ tree, id, meId, isAdmin, onClose, onSelect
         <>
           <div className="sheet-head">
             <Avatar person={p} size={112} />
-            <h2>{p.placeholder ? (p.hint || "Naam pata nahi") : displayName(p)}</h2>
+            <h2>{p.placeholder ? (p.hint || "Naam pata nahi") : titledName(p)}</h2>
             {rel && <p className="rel-to-me">Aapke <b>{rel.word}</b></p>}
             {meId === id && <p className="rel-to-me">Yeh aap hain</p>}
             <p className="meta">{[yearsText(p), p.place].filter(Boolean).join(", ")}</p>
@@ -74,6 +84,9 @@ export default function PersonSheet({ tree, id, meId, isAdmin, onClose, onSelect
             </div>
           )}
 
+          {facts.length > 0 && (
+            <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          )}
           {p.bio && <p className="bio">{p.bio}</p>}
 
           <div className="sheet-actions">
@@ -125,12 +138,10 @@ export default function PersonSheet({ tree, id, meId, isAdmin, onClose, onSelect
               <button type="button" key={v} className={form.gender === v ? "on" : ""} onClick={() => setForm({ ...form, gender: v })} role="radio" aria-checked={form.gender === v}>{l}</button>
             ))}
           </div>
-          <div className="two">
-            <label className="field"><span>Janm tithi (ya saal)</span><input value={form.born} onChange={(e) => setForm({ ...form, born: e.target.value })} placeholder="1970-08-15" maxLength={10} /></label>
-            <label className="field"><span>Swargvaas (agar ho)</span><input value={form.died} onChange={(e) => setForm({ ...form, died: e.target.value })} placeholder="2015" maxLength={10} /></label>
-          </div>
-          <label className="field"><span>Shahar / gaon</span><input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} maxLength={80} /></label>
-          <label className="field"><span>Kuch baatein (kaam, yaadein)</span><textarea rows={3} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} maxLength={600} /></label>
+          <TitleAndDeath form={form} setForm={setForm} />
+          <label className="field"><span>Janm tithi (ya saal)</span><input value={form.born} onChange={(e) => setForm({ ...form, born: e.target.value })} placeholder="1970-08-15" maxLength={10} /></label>
+          <label className="field"><span>Abhi kahan rehte hain</span><input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} maxLength={80} /></label>
+          <MoreFields form={form} setForm={setForm} open={!!(form.nickname || form.occupation || form.education || form.native || form.married || form.bio)} />
           <div className="actions">
             <button type="button" className="btn ghost" onClick={() => setEditing(false)}>Radd karein</button>
             <button className="btn" disabled={busy}>{busy ? "Save ho raha hai…" : "Save karein"}</button>

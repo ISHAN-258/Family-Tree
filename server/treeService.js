@@ -1,47 +1,71 @@
 // Server side of the tree API, independent of Vercel so it can be tested.
-// Storage is any object with { get(id), create(doc), replace(id, version, doc) }.
+// Trees are owned by logged-in admins; anyone with the link can view and add.
 
 import crypto from "node:crypto";
 import { applyOp, emptyTree, OpError } from "../src/model/ops.js";
 
 const hash = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
-const strip = (doc) => { if (!doc) return doc; const { _id, adminHash, ...rest } = doc; return rest; };
+
+/** What the browser sees: no internal fields, admins by name only. */
+function publicTree(doc) {
+  if (!doc) return doc;
+  const { _id, adminHash, adminIds, ...rest } = doc;
+  return rest;
+}
 
 export function treeService(store, { now = () => Date.now() } = {}) {
+  const isAdminOf = (doc, user, adminKey) =>
+    (!!user && (doc.adminIds || []).includes(user.id)) || (!!adminKey && !!doc.adminHash && hash(adminKey) === doc.adminHash);
+
   return {
-    async get(id) {
+    async get(id, user, adminKey) {
       if (!/^[\w-]{6,40}$/.test(String(id || ""))) throw new OpError("Galat tree link.");
       const doc = await store.get(id);
       if (!doc) throw Object.assign(new OpError("Yeh tree nahi mila. Link check karein."), { status: 404 });
-      return strip(doc);
+      return { tree: publicTree(doc), isAdmin: isAdminOf(doc, user, adminKey) };
     },
 
-    async create({ name, person }) {
+    async create({ name, person }, user) {
+      if (!user) throw Object.assign(new OpError("Naya tree banane ke liye pehle login kariye."), { status: 401 });
       const id = crypto.randomBytes(6).toString("base64url");
-      const adminKey = crypto.randomBytes(18).toString("base64url");
       let tree = emptyTree(id, name);
-      if (person?.name) {
-        tree = applyOp(tree, { type: "batch", people: [{ ...person, id: person.id || "p_first" }], rels: [] }, { now: now() });
-      }
-      await store.create({ ...tree, version: 1, adminHash: hash(adminKey) });
-      return { tree: strip({ ...tree, version: 1 }), adminKey };
+      if (person?.name) tree = applyOp(tree, { type: "batch", people: [{ ...person, id: person.id || "p_first" }], rels: [] }, { now: now() });
+      const doc = { ...tree, version: 1, adminIds: [user.id], admins: [{ name: user.name, owner: true }], ownerId: user.id };
+      await store.create(doc);
+      return { tree: publicTree(doc), isAdmin: true };
     },
 
-    async op(id, op, adminKey) {
+    async op(id, op, user, adminKey) {
       for (let attempt = 0; attempt < 4; attempt++) {
         const doc = await store.get(id);
         if (!doc) throw Object.assign(new OpError("Yeh tree nahi mila."), { status: 404 });
-        const isAdmin = !!adminKey && hash(adminKey) === doc.adminHash;
-        const next = applyOp(strip(doc), op, { isAdmin, now: now() });
-        const saved = { ...next, version: (doc.version || 0) + 1, adminHash: doc.adminHash };
-        if (await store.replace(id, doc.version || 0, saved)) return { tree: strip(saved), isAdmin };
+        const isAdmin = isAdminOf(doc, user, adminKey);
+        const { _id, adminHash, adminIds, admins, ownerId, version, ...plain } = doc;
+        const next = applyOp(plain, op, { isAdmin, now: now() });
+        const saved = { ...next, version: (version || 0) + 1, adminHash, adminIds, admins, ownerId };
+        if (await store.replace(id, version || 0, saved)) return { tree: publicTree(saved), isAdmin };
       }
       throw new OpError("Kai log ek saath badlaav kar rahe hain. Ek baar phir try karein.");
     },
 
-    async checkAdmin(id, adminKey) {
+    /** Trees this admin manages, newest first. */
+    async mine(user) {
+      if (!user) return [];
+      const docs = await store.byAdmin(user.id);
+      return docs.map((d) => ({ id: d.id, name: d.name, people: Object.keys(d.people || {}).length, updatedAt: d.updatedAt }))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    },
+
+    /** Owner adds another admin (who must have an account). */
+    async addAdmin(id, user, other) {
       const doc = await store.get(id);
-      return !!doc && !!adminKey && hash(adminKey) === doc.adminHash;
+      if (!doc) throw new OpError("Yeh tree nahi mila.");
+      if (!user || doc.ownerId !== user.id) throw new OpError("Sirf tree banane wale naye admin jod sakte hain.");
+      if (!other) throw new OpError("Is email se koi account nahi mila. Pehle unse site par account banwaiye.");
+      if ((doc.adminIds || []).includes(other.id)) return { tree: publicTree(doc), isAdmin: true };
+      const saved = { ...doc, adminIds: [...(doc.adminIds || []), other.id], admins: [...(doc.admins || []), { name: other.name }], version: (doc.version || 0) + 1 };
+      if (!(await store.replace(id, doc.version || 0, saved))) throw new OpError("Phir try kariye.");
+      return { tree: publicTree(saved), isAdmin: true };
     },
   };
 }
@@ -57,6 +81,7 @@ export function memoryStore() {
       if (!cur || (cur.version || 0) !== version) return false;
       m.set(id, structuredClone(doc)); return true;
     },
+    async byAdmin(uid) { return [...m.values()].filter((d) => (d.adminIds || []).includes(uid)).map((d) => structuredClone(d)); },
   };
 }
 
@@ -64,7 +89,7 @@ export function memoryStore() {
 export function mongoStore(getDb) {
   const col = async () => {
     const c = (await getDb()).collection("trees");
-    if (!col.indexed) { await c.createIndex({ id: 1 }, { unique: true }); col.indexed = true; }
+    if (!col.indexed) { await c.createIndex({ id: 1 }, { unique: true }); await c.createIndex({ adminIds: 1 }); col.indexed = true; }
     return c;
   };
   return {
@@ -75,5 +100,6 @@ export function mongoStore(getDb) {
       const r = await (await col()).replaceOne({ id, version }, rest);
       return r.matchedCount === 1;
     },
+    async byAdmin(uid) { return (await col()).find({ adminIds: uid }, { projection: { id: 1, name: 1, people: 1, updatedAt: 1 } }).toArray(); },
   };
 }

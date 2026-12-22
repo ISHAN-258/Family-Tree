@@ -19,8 +19,24 @@ Mama, Mausi, Bhabhi, Jija, Saala, Devar or Jeth, Samdhi, Chachera Bhai…
   existing card.
 - **Hindi relation names** between any two people, with the path drawn on the
   tree ("Rishta samjhiye"). Birth years decide Tau vs Chacha and Jeth vs Devar.
-- Photos (shrunk in the browser), birth/death dates, place, notes.
-  Upcoming birthdays.
+- **Admins log in; family doesn't have to.** Creating a tree needs an account
+  (email + password). The creator is the admin and their name is shown on the
+  tree ("Admin: …"). Anyone with the link can add themselves and fill in
+  details without logging in; deleting and merging real people is admin-only.
+  The owner can add more admins by email.
+- **No duplicates**: if someone picks "Pita" and a father (or an empty card for
+  him) is already there, the app asks "kya aap inmein se hain?" and fills the
+  empty card instead of making a second father. Adding Mummy after Papa makes
+  them husband and wife and her the mother of his children automatically.
+- **Older generation**: Dada ke Bhai (Bade/Chhote Dada), Bua Dadi, Nana ke
+  Bhai, Papa ke cousin; each shows the right word from every person's view
+  (Chacha for Papa, Dada for you).
+- Photos (shrunk in the browser), Shri / Smt / Kumari / Master / Late, birth
+  and death dates (or just years), age, job, studies, ghar ka naam, paitrik
+  gaon, wedding date, a line about themselves. Nothing is compulsory except
+  the name.
+- **"Aaj" banner** for today's birthdays, wedding anniversaries and
+  punyatithi, plus a list of the next 60 days.
 - **Linking two separate parts** of the tree, merging duplicate entries.
 - Admin tools: rename, merge, delete, JSON backup, and import from the old
   Google Sheet version.
@@ -49,11 +65,14 @@ Mama, Mausi, Bhabhi, Jija, Saala, Devar or Jeth, Samdhi, Chachera Bhai…
 2. **Settings → Environment Variables**:
    - `MONGODB_URI` — a MongoDB Atlas connection string (the free cluster used
      for other projects works; data goes into a database named `parivar`).
+   - `AUTH_SECRET` — any long random text (signs admin logins).
    - optional `MONGODB_DB` to use another database name.
-3. Deploy. Open the site, create the tree, then **Share**.
+3. Deploy. Open the site, create an account, create the tree, then **Share**.
 
-The person who creates a tree is its admin (a key is saved in their browser;
-Menu → Backup shows it so it can be used on another phone).
+**Keeping the free database awake:** Atlas pauses free clusters that go
+unused for a long time. `vercel.json` has a daily cron that calls
+`/api/health?ping=1`, which pings the database, so it always sees activity.
+Use Menu → Backup now and then to download a JSON copy too.
 
 Without `MONGODB_URI` the app still runs in **demo mode**: the tree is saved
 only in that browser.

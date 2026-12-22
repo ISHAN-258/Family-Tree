@@ -1,12 +1,20 @@
-import { useState } from "react";
-import { createTree, recentTrees } from "../store.js";
+import { useEffect, useState } from "react";
+import { createTree, recentTrees, getMode, getAuth, refreshAuth, logout, myTrees } from "../store.js";
+import { AuthForm } from "./ui.jsx";
 
 export default function Landing({ onOpen }) {
-  const [form, setForm] = useState({ tree: "", name: "", gender: "" });
+  const [form, setForm] = useState({ tree: "", name: getAuth()?.user?.name || "", gender: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [link, setLink] = useState("");
   const recent = recentTrees();
+  const [mode, setMode] = useState(null);
+  const [user, setUser] = useState(() => getAuth()?.user || null);
+  const [mine, setMine] = useState([]);
+  useEffect(() => { getMode().then(setMode); refreshAuth().then(setUser); }, []);
+  useEffect(() => { if (user || mode === "local") myTrees().then(setMine).catch(() => setMine([])); }, [user, mode]);
+  const needLogin = mode === "cloud" && !user;
+  useEffect(() => { if (user?.name) setForm((f) => (f.name ? f : { ...f, name: user.name })); }, [user]);
 
   const create = async (e) => {
     e.preventDefault();
@@ -48,6 +56,27 @@ export default function Landing({ onOpen }) {
       </section>
 
       <section className="land-forms">
+        {needLogin ? (
+          <div className="card-box">
+            <h2>Apna parivar shuru kariye</h2>
+            <AuthForm onDone={setUser} intro="Tree banane wala uska admin hota hai, isliye pehle login kariye. Aap jinhe link bhejenge, unhe login nahi karna padega: woh seedha jud sakte hain." />
+          </div>
+        ) : (
+        <>
+        {user && mode === "cloud" && (
+          <div className="card-box">
+            <div className="row between">
+              <h2>Namaste, {user.name.split(" ")[0]}</h2>
+              <button className="link-btn" onClick={() => { logout(); setUser(null); setMine([]); }}>Logout</button>
+            </div>
+            {mine.length ? (
+              <>
+                <h3>Aapke trees (aap admin hain)</h3>
+                <ul className="recent">{mine.map((t) => <li key={t.id}><button className="link-btn" onClick={() => onOpen(t.id)}>{t.name}</button> <span className="small">({t.people} log)</span></li>)}</ul>
+              </>
+            ) : <p className="small">Abhi aapka koi tree nahi hai. Neeche naya banaiye.</p>}
+          </div>
+        )}
         <form className="card-box form" onSubmit={create}>
           <h2>Naya tree banaiye</h2>
           {err && <p className="err" role="alert">{err}</p>}
@@ -58,6 +87,8 @@ export default function Landing({ onOpen }) {
           <label className="field"><span>Parivar ka naam (zaroori nahi)</span><input value={form.tree} onChange={(e) => setForm({ ...form, tree: e.target.value })} maxLength={80} placeholder="Tripathi Parivar" /></label>
           <button className="btn wide" disabled={busy}>{busy ? "Ban raha hai…" : "Tree banaiye"}</button>
         </form>
+        </>
+        )}
 
         <div className="card-box">
           <h2>Kisi ka bheja link kholiye</h2>

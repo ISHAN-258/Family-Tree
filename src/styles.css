@@ -264,3 +264,25 @@ input:focus, textarea:focus { outline: none; border-color: var(--gold); box-shad
 .center-msg .btn.ghost, .topbar .btn.ghost { color: #f4ecd9; box-shadow: inset 0 0 0 1.5px rgba(242,207,126,.5); }
 .center-msg .btn.ghost:hover { background: rgba(242,207,126,.12); }
 .start-hint { position: absolute; z-index: 14; left: 50%; bottom: 92px; transform: translateX(-50%); width: min(460px, calc(100% - 28px)); background: var(--paper); color: var(--ink); border-radius: var(--r-l); padding: 12px 16px; font-size: 15px; box-shadow: 0 18px 40px -20px #000; border-top: 4px solid var(--gold); }
+.more { border: 1.5px dashed var(--line); border-radius: var(--r-s); padding: 8px 12px; }
+.more summary { cursor: pointer; font-weight: 600; color: #7a4f0c; }
+.more[open] summary { margin-bottom: 10px; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0 0 12px; }
+.facts div { background: #fff; border-radius: var(--r-s); padding: 6px 10px; }
+.facts dt { font-size: 12.5px; color: var(--ink-2); }
+.facts dd { margin: 0; font-weight: 600; }
+.admin-name { color: var(--gold-soft); }
+.row.between { justify-content: space-between; }
+.title-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-sm { border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 3px 12px; font-size: 14px; }
+.chip-sm.on { background: var(--indigo); color: #fff; border-color: var(--indigo); }
+.card.late .medal { background: conic-gradient(from 210deg, #c9bfa8, #8c8270, #e8dcc0, #c9bfa8); }
+.card.late .medal .avatar img { filter: grayscale(.55); }
+.today { position: absolute; z-index: 19; top: 62px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; max-width: calc(100% - 24px);
+  background: var(--paper); border-radius: 999px; padding: 5px 8px 5px 14px; box-shadow: 0 14px 30px -16px #000; border: 2px solid var(--gold); }
+.today-label { font-family: var(--display); color: var(--madder); font-size: 17px; }
+.today-item { background: #fff4dc; border: 0; border-radius: 999px; padding: 3px 12px; font-weight: 600; font-size: 14px; }
+.today-item:hover { background: var(--gold-soft); }
+.ev-icon { font-size: 22px; width: 40px; text-align: center; }
+.title p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 860px) { .today { border-radius: var(--r-l); top: 60px; } }

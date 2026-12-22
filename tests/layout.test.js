@@ -7,7 +7,8 @@ function bigFamily() {
   let t = emptyTree("t", "x");
   t = applyOp(t, { type: "batch", people: [{ id: "me", name: "Ishan", gender: "M" }], rels: [] });
   const add = (anchor, key, name, choices = {}) => {
-    const r = resolveJoin(t, anchor, key, { person: { name }, choices });
+    let r = resolveJoin(t, anchor, key, { person: { name }, choices });
+    if (r.question?.final) r = resolveJoin(t, anchor, key, { person: { name }, choices: { ...choices, [r.question.step]: "new" } });
     if (!r.plan) throw new Error(JSON.stringify(r));
     t = applyOp(t, { type: "batch", ...r.plan });
     return r.newId;

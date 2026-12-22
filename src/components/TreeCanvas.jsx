@@ -197,7 +197,7 @@ const TreeCanvas = forwardRef(function TreeCanvas({ tree, selectedId, meId, onSe
 
         {L.nodes.map((n) => {
           const p = tree.people[n.id];
-          const cls = ["card", p.placeholder && "ph", selectedId === n.id && "sel", meId === n.id && "me", hl.has(n.id) && "lit", n.gen === 0 && maxGen > 0 && "eldest"].filter(Boolean).join(" ");
+          const cls = ["card", p.placeholder && "ph", (p.title === "Late" || p.died) && "late", selectedId === n.id && "sel", meId === n.id && "me", hl.has(n.id) && "lit", n.gen === 0 && maxGen > 0 && "eldest"].filter(Boolean).join(" ");
           return (
             <div key={n.id} className={cls} style={{ left: n.x - CARD_W / 2, top: n.y, width: CARD_W }}>
               <button

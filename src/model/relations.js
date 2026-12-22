@@ -58,6 +58,14 @@ export const RELATIONS = [
   { key: "bhanji", hi: "Bhanji", en: "Sister's daughter", group: "Bhatija-Bhanja", steps: [st("B", "F"), st("C", "F")] },
   { key: "bhabhi", hi: "Bhabhi", en: "Brother's wife", group: "Bhatija-Bhanja", steps: [st("B", "M"), st("S", "F")] },
   { key: "jija", hi: "Jija", en: "Sister's husband", group: "Bhatija-Bhanja", steps: [st("B", "F"), st("S", "M")] },
+  // badi pidhi: Dada-Nana ke bhai-behen, Papa ke cousin
+  { key: "dada_bhai", hi: "Dada ke Bhai", en: "Grandfather's brother", group: "Badi pidhi", steps: [st("P", "M"), st("P", "M"), st("B", "M")] },
+  { key: "dada_bhai_patni", hi: "Dada ke Bhai ki Patni", en: "Grandfather's brother's wife", group: "Badi pidhi", steps: [st("P", "M"), st("P", "M"), st("B", "M"), st("S", "F")] },
+  { key: "dada_behen", hi: "Bua Dadi", en: "Grandfather's sister", group: "Badi pidhi", steps: [st("P", "M"), st("P", "M"), st("B", "F")] },
+  { key: "nana_bhai", hi: "Nana ke Bhai", en: "Mother's uncle", group: "Badi pidhi", steps: [st("P", "F"), st("P", "M"), st("B", "M")] },
+  { key: "nana_behen", hi: "Nana ki Behen", en: "Mother's aunt", group: "Badi pidhi", steps: [st("P", "F"), st("P", "M"), st("B", "F")] },
+  { key: "papa_cousin_bhai", hi: "Papa ke Chachere Bhai", en: "Father's cousin (male)", group: "Badi pidhi", steps: [st("P", "M"), st("P", "M"), st("B", "M"), st("C", "M")] },
+  { key: "papa_cousin_behen", hi: "Papa ki Chacheri Behen", en: "Father's cousin (female)", group: "Badi pidhi", steps: [st("P", "M"), st("P", "M"), st("B", "M"), st("C", "F")] },
   // sasural
   { key: "sasur", hi: "Sasur", en: "Father-in-law", group: "Sasural", steps: [st("S"), st("P", "M")] },
   { key: "saas", hi: "Saas", en: "Mother-in-law", group: "Sasural", steps: [st("S"), st("P", "F")] },
@@ -117,11 +125,11 @@ export function resolveJoin(tree, anchorId, relKey, opts = {}) {
 }
 
 /** Same as resolveJoin but with raw steps. autoPick: never ask, take the first match. */
-export function resolveSteps(tree, anchorId, steps, { choices = {}, person = {}, existingId = null, now = Date.now(), autoPick = false, shareChildren = true } = {}) {
+export function resolveSteps(tree, anchorId, steps, { choices = {}, person = {}, existingId = null, now = Date.now(), autoPick = false, shareChildren = true, self = false } = {}) {
   if (!tree.people[anchorId]) return { error: "Jis vyakti se judna hai, woh tree mein nahi mila." };
 
   const t = cloneTree(tree);
-  const plan = { people: [], rels: [] };
+  const plan = { people: [], rels: [], updates: [] };
   const placeholders = [];
   const path = [anchorId];
   const anchorName = firstName(t.people[anchorId]);
@@ -143,9 +151,17 @@ export function resolveSteps(tree, anchorId, steps, { choices = {}, person = {},
       const ps = parentsOf(t, from);
       if (!ps.includes(to) && ps.length >= 2) return `${firstName(t.people[from])} ke pehle se do mata-pita hain.`;
       addRel({ a: to, b: from, t: "parent" });
-      // the other parent becomes this parent's spouse
+      // the other parent becomes this parent's spouse, and the parent of
+      // brothers/sisters who so far had only that one parent
       const other = ps.find((x) => x !== to);
-      if (other && !spousesOf(t, to).length && !spousesOf(t, other).length) addRel({ a: to, b: other, t: "spouse" });
+      if (other) {
+        if (!spousesOf(t, to).length && !spousesOf(t, other).length) addRel({ a: to, b: other, t: "spouse" });
+        if (shareChildren) for (const c of childrenOf(t, other)) if (c !== from && parentsOf(t, c).length === 1) addRel({ a: to, b: c, t: "parent" });
+      } else {
+        // if the new parent's spouse is already there, they are the other parent
+        const sp = spousesOf(t, to);
+        if (sp.length === 1 && !ps.includes(sp[0]) && parentsOf(t, from).length < 2) addRel({ a: sp[0], b: from, t: "parent" });
+      }
     } else if (step.s === "C") {
       addRel({ a: from, b: to, t: "parent" });
       const sp = spousesOf(t, from);
@@ -174,17 +190,49 @@ export function resolveSteps(tree, anchorId, steps, { choices = {}, person = {},
     const curName = i === 0 ? anchorName : `${anchorName} ke ${labelForSteps(steps.slice(0, i))}`;
 
     if (isLast) {
+      const personData = {
+        name: (person.name || "").trim(), gender: person.gender || step.g || "",
+        born: person.born || "", died: person.died || "", place: person.place || "",
+        bio: person.bio || "", photo: person.photo || "", nickname: person.nickname || "",
+        occupation: person.occupation || "", education: person.education || "",
+        married: person.married || "", native: person.native || "", title: person.title || "",
+      };
       let id = existingId;
       if (id) {
         if (!t.people[id]) return { error: "Chuna hua vyakti nahi mila." };
         if (id === anchorId || path.includes(id)) return { error: "Koi khud se yeh rishta nahi rakh sakta." };
       } else {
+        // Someone may already be in that place: a placeholder to fill in, or the
+        // same real person added before. Ask instead of making a duplicate.
+        const cands = neighbours(t, cur, step);
+        const choice = choices[i];
+        const label = labelForSteps(steps);
+        const full = step.s === "P" && parentsOf(t, cur).length >= 2;
+        if (cands.length && choice === undefined && !autoPick) {
+          return {
+            question: {
+              step: i, final: true,
+              prompt: `${curName} ke ${label} pehle se tree mein hain. Kya ${self ? "aap" : "yeh"} inmein se ${self ? "hain" : "hain"}?`,
+              options: cands.map((x) => ({ id: x, name: displayName(t.people[x]), placeholder: !!t.people[x].placeholder })),
+              allowNew: !full,
+              newLabel: `Nahi, ${self ? "main" : "yeh"} alag ${label} ${self ? "hoon" : "hain"}`,
+            },
+          };
+        }
+        const pick = choice && choice !== "new" ? choice : autoPick ? cands.find((x) => t.people[x].placeholder) : null;
+        if (pick) {
+          if (!cands.includes(pick)) return { error: "Chuna hua vyakti is rishte mein fit nahi hota." };
+          if (!t.people[pick].placeholder) return { sameAs: pick, path: [...path, pick] };
+          // fill the empty card
+          const patch = Object.fromEntries(Object.entries(personData).filter(([, v]) => v));
+          t.people[pick] = { ...t.people[pick], ...patch, placeholder: !patch.name };
+          plan.updates.push({ id: pick, patch });
+          path.push(pick);
+          return { plan, newId: pick, path, placeholders: placeholders.filter((x) => x !== pick), filled: pick };
+        }
+        if (full) return { error: `${curName} ke pehle se do mata-pita tree mein hain.` };
         id = newId();
-        addPerson({
-          id, name: (person.name || "").trim(), gender: person.gender || step.g || "",
-          born: person.born || "", died: person.died || "", place: person.place || "",
-          bio: person.bio || "", photo: person.photo || "", placeholder: false, createdAt: now,
-        });
+        addPerson({ id, ...personData, placeholder: false, createdAt: now });
       }
       const err = link(cur, id, step, curName);
       if (err) return { error: err };
@@ -341,7 +389,15 @@ export function relationBetween(t, from, to) {
     }
     case "PS": word = W(gt, "Sautele Pita", "Sauteli Mata"); break;
     case "SC": word = W(gt, "Sautela Beta", "Sauteli Beti"); break;
-    case "PPB": word = g[1] === "F" ? W(gt, "Nana (Nani ke bhai)", "Nani (Nani ki behen)") : W(gt, "Dada (Dada ke bhai)", "Dadi (Dada ki behen)"); break;
+    case "PPB": {
+      if (g[0] === "F") word = W(gt, "Nana (Nana ke bhai)", "Nani (Nana ki behen)");
+      else if (gt === "F") word = "Bua Dadi";
+      else { const o = olderThan(t, ids[2], ids[1]); word = o === true ? "Bade Dada" : o === false ? "Chhote Dada" : "Dada (Dada ke bhai)"; }
+      break;
+    }
+    case "PPBS": word = g[0] === "F" ? W(gt, "Nana", "Nani") : g[2] === "F" ? "Phupha Dada" : "Dadi (Dada ke bhai ki patni)"; break;
+    case "PPBC": word = g[0] === "F" ? W(gt, "Mama (Mummy ke cousin)", "Mausi (Mummy ki cousin)") : W(gt, "Chacha (Papa ke cousin)", "Bua (Papa ki cousin)"); break;
+    case "PPBCC": word = W(gt, "Bhai (Papa ke cousin ka beta)", "Behen (Papa ke cousin ki beti)"); break;
     case "SPB": word = g[1] === "F" ? W(gt, "Mama Sasur", "Mausi Saas") : W(gt, "Chacha Sasur", "Bua Saas"); break;
     case "CSP": word = W(gt, "Samdhi", "Samdhan"); break;
     case "BCC": word = W(gt, "Bhai/Behen ka Pota", "Bhai/Behen ki Poti"); break;
