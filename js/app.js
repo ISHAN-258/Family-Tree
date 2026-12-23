@@ -5,25 +5,42 @@
 // 1. Deploy apps-script/Code.gs as a Web App (see README) and paste the
 //    /exec URL here. This is both where the site reads data FROM and
 //    where the inline form POSTs new entries TO.
-var APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxTtxgCaAkLskkjY9_J7j3L62TYOPqgRhhHNMgM_NMfbTvRbGe6BqJAhqG8EzDmNVpw/exec";
+var APPS_SCRIPT_URL = "";
 
 // 2. The four starting members — the fixed chain everyone else attaches to.
 //    Fill NAME (leave blank to hide the name and show only the role) and an
 //    optional photo URL.
 //    gender: "M" or "F" (used to pick the right Hindi word: Chacha vs Bua).
 var SEED_MEMBERS = [
-  { id: "S1", name: "SHIVANAND TRIPATHI",       role: "Great-Grandfather", img: "", gender: "M" },
-  { id: "S2", name: "SHRAWAN KUMAR TRIPATHI",   role: "Grandfather",       img: "", gender: "M" },
-  { id: "S3", name: "RANGESHWAR NATH TRIPATHI", role: "Father",            img: "", gender: "M" },
-  { id: "S4", name: "ISHAN TRIPATHI",           role: "You",               img: "", gender: "M" }
+  { id: "S1", name: "RAGHUNATH SHARMA",         role: "Great-Grandfather", img: "", gender: "M" },
+  { id: "S2", name: "MAHESH SHARMA",            role: "Grandfather",       img: "", gender: "M" },
+  { id: "S3", name: "DINESH SHARMA",            role: "Father",            img: "", gender: "M" },
+  { id: "S4", name: "ARJUN SHARMA",             role: "You",               img: "", gender: "M" }
 ];
-// Whose point of view the member popup uses ("Ishan ke Chacha").
+// Whose point of view the member popup uses ("Arjun ke Chacha").
 var ME_ID = "S4";
 // Relation chain between the seed members above (edit if your chain differs):
 var SEED_RELS = [
   { fr: "S1", to: "S2", t: "parent" },
   { fr: "S2", to: "S3", t: "parent" },
   { fr: "S3", to: "S4", t: "parent" }
+];
+
+// Shown while no Apps Script URL is set: an invented family, nobody's real data.
+// People added on the page then stay in this visit only.
+var SAMPLE_ROWS = [
+  { Name: "Savitri Sharma", RelationshipType: "Spouse", RelatedTo: "Raghunath Sharma", Gender: "F", DOB: "1927-08-02" },
+  { Name: "Kamla Sharma", RelationshipType: "Spouse", RelatedTo: "Mahesh Sharma", Gender: "F", DOB: "1949-01-15" },
+  { Name: "Suresh Sharma", RelationshipType: "Child", RelatedTo: "Mahesh Sharma", Gender: "M", DOB: "1976-09-30", Bio: "Engineer, Pune" },
+  { Name: "Sunita Verma", RelationshipType: "Child", RelatedTo: "Mahesh Sharma", Gender: "F", DOB: "1973-06-09", Bio: "Doctor, Indore" },
+  { Name: "Meena Sharma", RelationshipType: "Spouse", RelatedTo: "Dinesh Sharma", Gender: "F", DOB: "1974-01-15" },
+  { Name: "Kavita Sharma", RelationshipType: "Spouse", RelatedTo: "Suresh Sharma", Gender: "F", DOB: "1979-12-05" },
+  { Name: "Anil Verma", RelationshipType: "Spouse", RelatedTo: "Sunita Verma", Gender: "M", DOB: "1969-04-28" },
+  { Name: "Pooja Sharma", RelationshipType: "Child", RelatedTo: "Dinesh Sharma", Gender: "F", DOB: "2001-02-22" },
+  { Name: "Kabir Sharma", RelationshipType: "Child", RelatedTo: "Suresh Sharma", Gender: "M", DOB: "2008-08-19" },
+  { Name: "Rohan Verma", RelationshipType: "Child", RelatedTo: "Sunita Verma", Gender: "M", DOB: "1999-07-14" },
+  { Name: "Neha Sharma", RelationshipType: "Spouse", RelatedTo: "Arjun Sharma", Gender: "F", DOB: "1998-10-07" },
+  { Name: "Tara Sharma", RelationshipType: "Child", RelatedTo: "Arjun Sharma", Gender: "F", DOB: "2023-04-03" }
 ];
 
 /* ========================================================================= */
@@ -783,9 +800,9 @@ function setZoom(z) {
 /* ---------- Load data ---------- */
 function loadData() {
   if (!APPS_SCRIPT_URL) {
-    buildData([]);
+    buildData(rowsToSubmissions(SAMPLE_ROWS));
     renderTree();
-    showNotice("Preview mode: sirf shuru ke " + SEED_MEMBERS.length + " members dikh rahe hain. Apps Script URL jodo js/app.js mein (APPS_SCRIPT_URL) taaki form submissions yahan aayein.");
+    showNotice("Demo: yeh ek kalpanik parivar hai. Naye log jod kar dekhiye, woh sirf aapke is visit mein rahenge.");
     return;
   }
   fetch(APPS_SCRIPT_URL + "?t=" + Date.now())
@@ -833,7 +850,6 @@ function fileToCompressedBase64(file, maxDim, quality) {
 
 function submitForm(e) {
   e.preventDefault();
-  if (!APPS_SCRIPT_URL) { toast("Pehle APPS_SCRIPT_URL set karo js/app.js mein", "error"); return; }
   var f = e.target;
   var base = {
     name: f.fName.value.trim(),
@@ -858,6 +874,11 @@ function submitForm(e) {
     }
   }
   delete f.dataset.warned;
+  if (!APPS_SCRIPT_URL) {                                  // demo: keep it in memory
+    SAMPLE_ROWS.push({ Name: base.name, RelationshipType: base.relationshipType, RelatedTo: base.relatedTo, DOB: base.dob, Marriage: base.marriage, Bio: base.bio, Gender: base.gender });
+    f.reset(); loadData(); toast("Jud gaye! (Demo: refresh par hat jayega.)", "success");
+    return;
+  }
   var btn = document.getElementById("submitBtn");
   var file = f.fImg.files && f.fImg.files[0];
 
