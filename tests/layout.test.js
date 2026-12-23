@@ -5,7 +5,7 @@ import { applyOp, emptyTree } from "../src/model/ops.js";
 
 function bigFamily() {
   let t = emptyTree("t", "x");
-  t = applyOp(t, { type: "batch", people: [{ id: "me", name: "Ishan", gender: "M" }], rels: [] });
+  t = applyOp(t, { type: "batch", people: [{ id: "me", name: "Arjun", gender: "M" }], rels: [] });
   const add = (anchor, key, name, choices = {}) => {
     let r = resolveJoin(t, anchor, key, { person: { name }, choices });
     if (r.question?.final) r = resolveJoin(t, anchor, key, { person: { name }, choices: { ...choices, [r.question.step]: "new" } });

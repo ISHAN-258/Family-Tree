@@ -6,10 +6,10 @@ import { parentsOf, childrenOf, generations } from "../src/model/graph.js";
 const person = (id, name, gender = "M", extra = {}) => ({ id, name, gender, ...extra });
 
 function base() {
-  let t = emptyTree("t1", "Tripathi");
+  let t = emptyTree("t1", "Sharma");
   t = applyOp(t, {
     type: "batch",
-    people: [person("s1", "Shivanand"), person("s2", "Shrawan"), person("s3", "Rangeshwar"), person("s4", "Ishan")],
+    people: [person("s1", "Raghunath"), person("s2", "Mahesh"), person("s3", "Dinesh"), person("s4", "Arjun")],
     rels: [{ a: "s1", b: "s2", t: "parent" }, { a: "s2", b: "s3", t: "parent" }, { a: "s3", b: "s4", t: "parent" }],
   });
   return t;
@@ -35,7 +35,7 @@ describe("join from anywhere", () => {
     const [mother, mama] = [r.path[1], r.path[2]];
     expect(t.people[mother].gender).toBe("F");
     expect(t.people[mother].placeholder).toBe(true);
-    expect(t.people[mother].hint).toMatch(/Ishan ke Mata/);
+    expect(t.people[mother].hint).toMatch(/Arjun ke Mata/);
     expect(parentsOf(t, r.newId)).toContain(mama);
     expect(relationBetween(t, "s4", r.newId).word).toBe("Mamera Bhai");
     expect(relationBetween(t, r.newId, "s4").word).toBe("Phuphera Bhai");
@@ -79,18 +79,18 @@ describe("join from anywhere", () => {
 describe("no duplicates, auto links", () => {
   it("fills the empty card instead of adding a second father", () => {
     let t = emptyTree("t", "x");
-    t = applyOp(t, { type: "batch", people: [person("me", "Ishan")], rels: [] });
+    t = applyOp(t, { type: "batch", people: [person("me", "Arjun")], rels: [] });
     // Dada added first: Papa becomes a placeholder
-    let { t: t1, r } = join(t, "me", "dada", { person: { name: "Shrawan" } });
+    let { t: t1, r } = join(t, "me", "dada", { person: { name: "Mahesh" } });
     const ph = r.path[1];
     expect(t1.people[ph].placeholder).toBe(true);
     // now Papa joins: asked about the empty card, picks it -> filled, no new person
-    const q = resolveJoin(t1, "me", "pita", { person: { name: "Rangeshwar" } });
+    const q = resolveJoin(t1, "me", "pita", { person: { name: "Dinesh" } });
     expect(q.question.options[0].id).toBe(ph);
-    const res = resolveJoin(t1, "me", "pita", { person: { name: "Rangeshwar" }, choices: { 0: ph } });
+    const res = resolveJoin(t1, "me", "pita", { person: { name: "Dinesh" }, choices: { 0: ph } });
     const t2 = applyOp(t1, { type: "batch", ...res.plan });
     expect(Object.keys(t2.people).length).toBe(Object.keys(t1.people).length);
-    expect(t2.people[ph].name).toBe("Rangeshwar");
+    expect(t2.people[ph].name).toBe("Dinesh");
     expect(t2.people[ph].placeholder).toBe(false);
     expect(relationBetween(t2, "me", res.newId).word).toBe("Pita");
   });
@@ -173,20 +173,10 @@ describe("ops rules", () => {
   });
 });
 
-import { importRows } from "../src/model/importOld.js";
-describe("import from the old Google Sheet", () => {
-  it("rebuilds people and relations, skipping what it can't place", () => {
-    const rows = [
-      { Name: "Sunita Tripathi", RelationshipType: "Spouse of", RelatedTo: "Rangeshwar Nath Tripathi", Gender: "F" },
-      { Name: "Ramesh", RelationshipType: "Uncle of", RelatedTo: "Ishan Tripathi" },
-      { Name: "Kunal", RelationshipType: "Child of", RelatedTo: "Ramesh", Gender: "M" },
-      { Name: "Ghost", RelationshipType: "Child of", RelatedTo: "Nobody" },
-    ];
-    const { tree, added, skipped } = importRows(emptyTree("t", "x"), rows);
-    expect(added).toBe(7);
-    expect(skipped.map((s) => s.name)).toEqual(["Ghost"]);
-    const id = (n) => Object.values(tree.people).find((p) => p.name.toLowerCase() === n.toLowerCase()).id;
-    expect(relationBetween(tree, id("Ishan Tripathi"), id("Kunal")).word).toBe("Chachera Bhai");
-    expect(relationBetween(tree, id("Ishan Tripathi"), id("Sunita Tripathi")).word).toBe("Mata");
-  });
+import { sampleTree } from "../src/model/sample.js";
+it("the sample family is complete and its relations read correctly", () => {
+  const t = sampleTree();
+  expect(Object.keys(t.people).length).toBe(14);
+  expect(relationBetween(t, "d9", "d7").word).toBe("Chacha");
+  expect(relationBetween(t, "d9", "d5").word).toBe("Bua");
 });

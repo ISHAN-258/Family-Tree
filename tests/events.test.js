@@ -8,8 +8,8 @@ describe("events", () => {
   it("finds today's birthday, a couple's anniversary once, and punyatithi", () => {
     const t = T([
       { id: "a", name: "Sunita", born: "1976-12-23", married: "2001-12-25" },
-      { id: "b", name: "Rangeshwar", born: "1972", married: "2001-12-25" },
-      { id: "c", name: "Shrawan", born: "1945-03-02", died: "2019-12-30", title: "Late" },
+      { id: "b", name: "Dinesh", born: "1972", married: "2001-12-25" },
+      { id: "c", name: "Mahesh", born: "1945-03-02", died: "2019-12-30", title: "Late" },
       { id: "d", name: "", placeholder: true, born: "1990-12-23" },
     ], [{ a: "a", b: "b", t: "spouse" }]);
     const ev = upcomingEvents(t, { today });

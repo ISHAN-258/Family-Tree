@@ -53,6 +53,7 @@ export default function Landing({ onOpen }) {
         </svg>
         <h1>Parivar Vriksh</h1>
         <p className="land-lead">Poore parivar ka vriksh, ek link par. Link WhatsApp par bhejiye. Har koi kisi bhi rishtedar se jud sakta hai, chahe beech ke log abhi tree mein na hon. Rishte Hindi mein dikhte hain: Chacha, Mausi, Bhabhi, Samdhi.</p>
+        <button className="btn" onClick={() => onOpen("demo")}>Namoona parivar dekhiye</button>
       </section>
 
       <section className="land-forms">
@@ -80,11 +81,11 @@ export default function Landing({ onOpen }) {
         <form className="card-box form" onSubmit={create}>
           <h2>Naya tree banaiye</h2>
           {err && <p className="err" role="alert">{err}</p>}
-          <label className="field"><span>Aapka naam</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={80} placeholder="Ishan Tripathi" /></label>
+          <label className="field"><span>Aapka naam</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={80} placeholder="Arjun Sharma" /></label>
           <div className="seg" role="radiogroup" aria-label="Ling">
             {[["M", "Purush"], ["F", "Mahila"]].map(([v, l]) => <button type="button" key={v} className={form.gender === v ? "on" : ""} onClick={() => setForm({ ...form, gender: v })} role="radio" aria-checked={form.gender === v}>{l}</button>)}
           </div>
-          <label className="field"><span>Parivar ka naam (zaroori nahi)</span><input value={form.tree} onChange={(e) => setForm({ ...form, tree: e.target.value })} maxLength={80} placeholder="Tripathi Parivar" /></label>
+          <label className="field"><span>Parivar ka naam (zaroori nahi)</span><input value={form.tree} onChange={(e) => setForm({ ...form, tree: e.target.value })} maxLength={80} placeholder="Sharma Parivar" /></label>
           <button className="btn wide" disabled={busy}>{busy ? "Ban raha hai…" : "Tree banaiye"}</button>
         </form>
         </>

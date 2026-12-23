@@ -11,10 +11,10 @@ Mama, Mausi, Bhabhi, Jija, Saala, Devar or Jeth, Samdhi, Chachera Bhai…
   branches from parents to children. Drag to move around, scroll or pinch to
   zoom. "Poora" shows the whole tree.
 - **Join from anywhere**: pick any person and a relation from 50+ Indian
-  relations ("Main Rekha ji ka Beta hoon", "Main Ishan ka Mamera Bhai hoon").
+  relations ("Main Rekha ji ka Beta hoon", "Main Arjun ka Mamera Bhai hoon").
   The app works out the path. If there are several possible people on the way
   ("which Chacha?") it asks. If someone in between is missing, it adds a
-  **placeholder** (dotted card, e.g. "Ishan ke Mata ke Pita"). Anyone can fill
+  **placeholder** (dotted card, e.g. "Arjun ke Mata ke Pita"). Anyone can fill
   in the name later, or say "yeh pehle se tree mein hain" to merge it with an
   existing card.
 - **Hindi relation names** between any two people, with the path drawn on the
@@ -38,8 +38,7 @@ Mama, Mausi, Bhabhi, Jija, Saala, Devar or Jeth, Samdhi, Chachera Bhai…
 - **"Aaj" banner** for today's birthdays, wedding anniversaries and
   punyatithi, plus a list of the next 60 days.
 - **Linking two separate parts** of the tree, merging duplicate entries.
-- Admin tools: rename, merge, delete, JSON backup, and import from the old
-  Google Sheet version.
+- Admin tools: rename, merge, delete, and JSON backup.
 - Phone-first layout, keyboard support, works in Hinglish.
 
 ## How the logic works (for the curious)
@@ -77,12 +76,6 @@ Use Menu → Backup now and then to download a JSON copy too.
 Without `MONGODB_URI` the app still runs in **demo mode**: the tree is saved
 only in that browser.
 
-### Bringing over the old tree
-
-Open the new tree → Menu → **Purani Google Sheet se laaiye** → Import. It reads
-the old Apps Script link, adds the four seed members and everyone from the
-sheet, and lists anyone it couldn't place.
-
 ## Develop
 
 ```bash
@@ -91,4 +84,3 @@ npm run dev     # http://localhost:5173 (demo mode: no database needed)
 npm test        # model, layout and server tests
 ```
 
-The previous version (static page + Google Sheet) is on the `classic-version` branch.

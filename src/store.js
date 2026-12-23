@@ -2,6 +2,7 @@
 // in this browser (local mode), so the app always works.
 
 import { applyOp, emptyTree } from "./model/ops.js";
+import { sampleTree } from "./model/sample.js";
 
 const ls = {
   get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -92,6 +93,7 @@ async function api(body, id) {
 }
 
 export async function loadTree(id) {
+  if (id === "demo") return ls.get("pv:tree:demo") || sampleTree();   // an invented family to look around in; changes stay in this browser
   if ((await getMode()) === "local") {
     const t = ls.get(`pv:tree:${id}`);
     if (!t) throw new Error("Yeh tree is device par nahi mila.");
@@ -126,6 +128,7 @@ export async function createTree(name, person) {
 
 /** Apply a change. Returns the updated tree (the server's copy in cloud mode). */
 export async function sendOp(id, op) {
+  if (id === "demo") { const t = applyOp(await loadTree(id), op, { isAdmin: true }); ls.set("pv:tree:demo", t); return t; }
   if ((await getMode()) === "local") {
     const t = applyOp(ls.get(`pv:tree:${id}`), op, { isAdmin: true });
     ls.set(`pv:tree:${id}`, t);
@@ -138,6 +141,7 @@ export async function sendOp(id, op) {
 
 /** Is the current login an admin of this tree? (known after loadTree) */
 export async function isAdmin(id) {
+  if (id === "demo") return true;
   if ((await getMode()) === "local") return true;
   return !!lastAdmin[id];
 }

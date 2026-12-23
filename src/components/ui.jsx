@@ -168,7 +168,7 @@ export function TitleAndDeath({ form, setForm }) {
   );
 }
 
-/** Name with title for headings, e.g. "Late Shrawan Kumar Tripathi". */
+/** Name with title for headings, e.g. "Late Mahesh Sharma". */
 export function titledName(p) {
   const n = displayName(p);
   if (!p || p.placeholder) return n;

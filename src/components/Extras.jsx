@@ -1,12 +1,10 @@
 import { useMemo, useState } from "react";
 import { relationBetween } from "../model/relations.js";
 import { displayName, firstName } from "../model/graph.js";
-import { importRows } from "../model/importOld.js";
 import { upcomingEvents } from "../model/events.js";
 import { Avatar, Modal, PersonPicker, AuthForm } from "./ui.jsx";
 import { addAdmin, getAuth, logout } from "../store.js";
 
-const OLD_SHEET_URL = "https://script.google.com/macros/s/AKfycbxTtxgCaAkLskkjY9_J7j3L62TYOPqgRhhHNMgM_NMfbTvRbGe6BqJAhqG8EzDmNVpw/exec";
 
 export function RelationFinder({ tree, initialA, initialB, onClose, onShowPath }) {
   const [a, setA] = useState(initialA || null);
@@ -116,41 +114,13 @@ export function Menu({ tree, isAdmin, mode, onClose, onSend, onReplaceTree, toas
   const [name, setName] = useState(tree.name);
   const [adminEmail, setAdminEmail] = useState("");
   const user = getAuth()?.user;
-  const [url, setUrl] = useState(OLD_SHEET_URL);
   const [mergeA, setMergeA] = useState(null);
   const [mergeB, setMergeB] = useState(null);
-  const [busy, setBusy] = useState(false);
   const link = `${location.origin}${location.pathname}?t=${tree.id}`;
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(tree, null, 2)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${tree.name.replace(/[^\w]+/g, "-")}.json`; a.click();
-  };
-
-  const runImport = async () => {
-    setBusy(true);
-    try {
-      const r = await fetch(url.trim());
-      const j = await r.json();
-      const rows = Array.isArray(j) ? j : j.rows || [];
-      const { tree: next, added, skipped } = importRows(tree, rows);
-      const newPeople = Object.values(next.people).filter((p) => !tree.people[p.id]);
-      const newRels = next.rels.filter((x) => !tree.rels.some((y) => y.a === x.a && y.b === x.b && y.t === x.t));
-      // send in chunks the server accepts (20 people / 40 links per request)
-      let cur = tree;
-      let pendingRels = [...newRels];
-      for (let i = 0; i < newPeople.length; i += 20) {
-        const chunk = newPeople.slice(i, i + 20);
-        const known = new Set([...Object.keys(cur.people), ...chunk.map((p) => p.id)]);
-        const ready = pendingRels.filter((x) => known.has(x.a) && known.has(x.b)).slice(0, 40);
-        pendingRels = pendingRels.filter((x) => !ready.includes(x));
-        cur = await onSend({ type: "batch", people: chunk, rels: ready });
-      }
-      while (pendingRels.length) cur = await onSend({ type: "batch", people: [], rels: pendingRels.splice(0, 40) });
-      toast(`${added} log jode gaye${skipped.length ? `, ${skipped.length} chhoot gaye` : ""}.`);
-      if (skipped.length) alert("Yeh log nahi jud paaye (khud jod dijiye):\n\n" + skipped.map((s) => `• ${s.name}: ${s.reason}`).join("\n"));
-    } catch (e) { toast("Import nahi hua: " + e.message, "bad"); }
-    setBusy(false);
   };
 
   return (
@@ -196,15 +166,6 @@ export function Menu({ tree, isAdmin, mode, onClose, onSend, onReplaceTree, toas
             <button className="btn" disabled={!mergeA || !mergeB} onClick={async () => {
               try { await onSend({ type: "mergeAny", keep: mergeA, drop: mergeB }); toast("Ek kar diya."); setMergeA(null); setMergeB(null); } catch (e) { toast(e.message, "bad"); }
             }}>Ek kariye</button>
-          </section>
-
-          <section className="menu-sec">
-            <h3>Purani Google Sheet se laaiye</h3>
-            <p className="small">Pehle wale Parivar Vriksh ka data (Apps Script link). Jo pehle se hain, dobara nahi judenge.</p>
-            <div className="row">
-              <input value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Apps Script link" />
-              <button className="btn" disabled={busy} onClick={runImport}>{busy ? "Laa rahe hain…" : "Import"}</button>
-            </div>
           </section>
 
           {mode === "cloud" && (

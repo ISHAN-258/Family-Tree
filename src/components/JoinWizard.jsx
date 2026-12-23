@@ -196,7 +196,7 @@ export default function JoinWizard({ tree, anchorId: initialAnchor = null, mode 
                   <input value={form.born} onChange={(e) => setForm({ ...form, born: e.target.value })} placeholder="1998-05-21 ya 1998" maxLength={10} inputMode="numeric" />
                 </label>
                 <label className="field"><span>Abhi kahan rehte hain</span>
-                  <input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} placeholder="Varanasi" maxLength={80} />
+                  <input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} placeholder="Jaipur" maxLength={80} />
                 </label>
               </div>
               <MoreFields form={form} setForm={setForm} />
