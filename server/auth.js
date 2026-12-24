@@ -32,6 +32,7 @@ export function verifyToken(token) {
 }
 export const bearer = (req) => String(req.headers?.authorization || "").replace(/^Bearer\s+/i, "");
 
+const DUMMY = hashPassword(crypto.randomBytes(12).toString("hex"));
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 
 /** users store: { byEmail(email), byId(id), create(user) } */
@@ -44,6 +45,7 @@ export function authService(users) {
       if (!name) throw new Error("Naam likhiye.");
       if (!EMAIL.test(email)) throw new Error("Sahi email likhiye.");
       if (String(password || "").length < 8) throw new Error("Password kam se kam 8 akshar ka rakhiye.");
+      if (String(password).length > 128) throw new Error("Password 128 akshar se chhota rakhiye.");
       if (await users.byEmail(email)) throw new Error("Is email se account pehle se hai. Login kariye.");
       const u = { id: "u_" + crypto.randomBytes(8).toString("hex"), name, email, pass: hashPassword(password), createdAt: Date.now() };
       await users.create(u);
@@ -51,7 +53,9 @@ export function authService(users) {
     },
     async login({ email, password }) {
       const u = await users.byEmail(String(email || "").trim().toLowerCase());
-      if (!u || !verifyPassword(password, u.pass)) throw new Error("Email ya password galat hai.");
+      // same work whether the account exists or not, so the time taken tells nothing; huge passwords are refused
+      const ok = String(password || "").length <= 128 && verifyPassword(password, u?.pass || DUMMY);
+      if (!u || !ok) throw new Error("Email ya password galat hai.");
       return { user: pub(u), token: signToken(u.id) };
     },
     async fromToken(token) {
