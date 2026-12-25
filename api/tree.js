@@ -6,6 +6,7 @@
 import { treeService, mongoStore } from "../server/treeService.js";
 import { authService, mongoUsers, bearer } from "../server/auth.js";
 import { getDb, hasDb } from "./_db.js";
+import { withLog } from "../server/log.js";
 import { OpError } from "../src/model/ops.js";
 
 const svc = treeService(mongoStore(getDb));
@@ -20,7 +21,7 @@ function limited(req) {
   return h.length > 150;
 }
 
-export default async function handler(req, res) {
+export default withLog("tree", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!hasDb()) return res.status(503).json({ error: "Database set nahi hai (MONGODB_URI)." });
   try {
@@ -42,4 +43,4 @@ export default async function handler(req, res) {
     console.error(e);
     return res.status(500).json({ error: "Server mein dikkat. Thodi der baad try karein." });
   }
-}
+});
