@@ -107,6 +107,7 @@ export default function Landing({ onOpen }) {
           )}
         </div>
       </section>
+      <p style={{ textAlign: "center", padding: "18px 0", fontSize: 14 }}>Developed by <a href="https://ishantripathi.in" target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>Ishan Tripathi</a></p>
     </main>
   );
 }
