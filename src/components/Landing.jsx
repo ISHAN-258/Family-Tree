@@ -107,7 +107,7 @@ export default function Landing({ onOpen }) {
           )}
         </div>
       </section>
-      <p style={{ textAlign: "center", padding: "18px 0", fontSize: 14 }}><a href="https://ishantripathi.in" target="_blank" rel="noopener noreferrer" title="Ishan Tripathi" style={{ color: "inherit" }}>An Ishan build</a></p>
+      <p style={{ textAlign: "center", padding: "18px 0", fontSize: 14 }}><a href="https://ishantripathi.in" target="_blank" rel="noopener noreferrer" title="Ishan Tripathi" style={{ color: "inherit" }}><svg viewBox="8 0 32 47" width="11" height="16" fill="currentColor" aria-hidden="true"><rect x="17" y="2" width="12" height="12" rx="2" transform="rotate(14 23 8)"/><rect x="17" y="19" width="14" height="12" rx="2"/><rect x="10" y="34" width="28" height="12" rx="2"/></svg> An Ishan build</a></p>
     </main>
   );
 }
