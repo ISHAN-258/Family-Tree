@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { relationBetween } from "../model/relations.js";
 import { displayName, firstName } from "../model/graph.js";
 import { upcomingEvents } from "../model/events.js";
+import { familyCalendar } from "../model/calendar.js";
+import { saveFile } from "./Family.jsx";
 import { Avatar, Modal, PersonPicker, AuthForm } from "./ui.jsx";
 import { addAdmin, getAuth, logout } from "../store.js";
 
@@ -64,6 +66,7 @@ export function Events({ tree, onClose, onSelect }) {
   return (
     <Modal title="Aane wale din" onClose={onClose}>
       {!list.length && <p className="note">Agle 2 mahine mein koi janmdin, saalgirah ya punyatithi nahi mili. Poori tareekh (jaise 1998-05-21) bharne par yahan dikhegi.</p>}
+      {list.length > 0 && <button className="btn ghost wide" onClick={() => saveFile(new Blob([familyCalendar(tree, (e) => eventText(tree, e))], { type: "text/calendar" }), "parivar-ke-din.ics")}>Sab din phone ke calendar mein daaliye</button>}
       <ul className="bdays">
         {list.map((e, i) => (
           <li key={i}>
@@ -74,6 +77,7 @@ export function Events({ tree, onClose, onSelect }) {
                 <span className="pick-sub">{whenText(e)}, {e.date.toLocaleDateString("hi-IN", { day: "numeric", month: "long" })}</span>
               </span>
             </button>
+            {e.type !== "punyatithi" && e.days <= 1 && <a className="btn sm" target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(e.type === "birthday" ? `${firstName(tree.people[e.ids[0]])} ji, janmdin ki dher saari shubhkamnayein! 🎂` : `${e.ids.map((x) => firstName(tree.people[x])).join(" aur ")} ji, shaadi ki saalgirah mubarak ho! 💐`)}`}>Badhai bhejiye</a>}
           </li>
         ))}
       </ul>
@@ -110,7 +114,7 @@ export function LinkPeople({ tree, onClose, onSend, toast }) {
   );
 }
 
-export function Menu({ tree, isAdmin, mode, onClose, onSend, onReplaceTree, toast, onOpen, onLoggedIn }) {
+export function Menu({ go, tree, isAdmin, mode, onClose, onSend, onReplaceTree, toast, onOpen, onLoggedIn }) {
   const [name, setName] = useState(tree.name);
   const [adminEmail, setAdminEmail] = useState("");
   const user = getAuth()?.user;
@@ -125,6 +129,7 @@ export function Menu({ tree, isAdmin, mode, onClose, onSend, onReplaceTree, toas
 
   return (
     <Modal title="Menu" onClose={onClose} wide>
+      <div className="menu-grid">{[["quiz", "Rishte ka khel"], ["poster", "Poster banaiye"], ["numbers", "Parivar ke number"], ["bdays", "Aane wale din"]].map(([k, l]) => <button key={k} onClick={() => go(k)}>{l}</button>)}</div>
       <section className="menu-sec">
         <h3>Link share kijiye</h3>
         <p className="small">Is link se parivar ka koi bhi vyakti tree dekh sakta hai aur khud jud sakta hai.</p>

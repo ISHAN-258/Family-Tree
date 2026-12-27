@@ -3,6 +3,7 @@ import { parentsOf, childrenOf, spousesOf, siblingsOf, displayName, firstName } 
 import { relationBetween } from "../model/relations.js";
 import { photoToDataUrl } from "../store.js";
 import { Avatar, PersonPicker, yearsText, MoreFields, TitleAndDeath, titledName } from "./ui.jsx";
+import { Stories } from "./Family.jsx";
 import { ageOf, isLate, yearsSince } from "../model/events.js";
 
 export default function PersonSheet({ tree, id, meId, isAdmin, onClose, onSelect, onAddRelative, onSetMe, onSend, onFind, toast }) {
@@ -109,6 +110,8 @@ export default function PersonSheet({ tree, id, meId, isAdmin, onClose, onSelect
               </div>
             </div>
           ))}
+
+          {!p.placeholder && <Stories key={id} person={p} meName={meId ? tree.people[meId]?.name : ""} isAdmin={isAdmin} onSend={onSend} toast={toast} />}
 
           {isAdmin && (
             <div className="admin-zone">

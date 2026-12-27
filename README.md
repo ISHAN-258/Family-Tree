@@ -38,6 +38,11 @@ Mama, Mausi, Bhabhi, Jija, Saala, Devar or Jeth, Samdhi, Chachera Bhai…
 - **"Aaj" banner** for today's birthdays, wedding anniversaries and
   punyatithi, plus a list of the next 60 days.
 - **Linking two separate parts** of the tree, merging duplicate entries.
+- **Rishte ka khel**: eight questions made from the family's own tree ("Sunita, Arjun ke kya lagte hain?"), with the path shown after each answer and a WhatsApp challenge link.
+- **Poster**: the whole tree as one large picture, dark or white for printing. It is drawn on the phone; nothing is uploaded.
+- **Yaadein**: anyone can write a short memory about a person. Only the admin can remove one.
+- **Calendar file** with every birthday, anniversary and punyatithi, repeating each year, and a ready WhatsApp wish on the day.
+- **Parivar ke number**: generations, eldest, youngest, villages, jobs.
 - Admin tools: rename, merge, delete, and JSON backup.
 - Phone-first layout, keyboard support, works in Hinglish.
 

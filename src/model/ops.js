@@ -5,10 +5,10 @@ import { parentsOf, isAncestor, hasRel, spousesOf } from "./graph.js";
 
 export class OpError extends Error {}
 
-export const LIMITS = { people: 3000, name: 80, text: 600, photoBytes: 220_000 };
+export const LIMITS = { stories: 30, people: 3000, name: 80, text: 600, photoBytes: 220_000 };
 export const TITLES = ["Shri", "Smt", "Kumari", "Master", "Late"];
 const EDITABLE = ["title", "name", "gender", "born", "died", "place", "bio", "photo", "nickname", "occupation", "education", "married", "native"];
-const ADMIN_OPS = new Set(["delete", "removeRel", "rename", "mergeAny"]);
+const ADMIN_OPS = new Set(["delete", "removeRel", "rename", "mergeAny", "removeStory"]);
 
 function cleanStr(v, max) {
   return typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max) : "";
@@ -24,7 +24,9 @@ function cleanPerson(p, now) {
   }
   const gender = ["M", "F"].includes(p.gender) ? p.gender : "";
   const name = cleanStr(p.name, LIMITS.name);
+  const stories = (Array.isArray(p.stories) ? p.stories : []).slice(-LIMITS.stories).filter((x) => x && typeof x.id === "string" && x.text);
   return {
+    ...(stories.length ? { stories } : {}),
     id: p.id, name, gender, title: TITLES.includes(p.title) ? p.title : "",
     born: cleanStr(p.born, 10), died: cleanStr(p.died, 10), married: cleanStr(p.married, 10),
     nickname: cleanStr(p.nickname, 40), occupation: cleanStr(p.occupation, LIMITS.name),
@@ -65,7 +67,7 @@ export function applyOp(tree, op, { isAdmin = false, now = Date.now() } = {}) {
       if (Object.keys(t.people).length + people.length > LIMITS.people) throw new OpError("Tree bhar gaya hai.");
       for (const p of people) {
         if (t.people[p.id]) throw new OpError("Yeh vyakti pehle se hai.");
-        t.people[p.id] = cleanPerson(p, now);
+        t.people[p.id] = cleanPerson({ ...p, stories: undefined }, now);
       }
       // filling in empty (placeholder) cards found on the way
       const updates = Array.isArray(op.updates) ? op.updates.slice(0, 5) : [];
@@ -95,6 +97,22 @@ export function applyOp(tree, op, { isAdmin = false, now = Date.now() } = {}) {
       t.people[op.id] = next;
       break;
     }
+    case "addStory": {
+      const cur = t.people[op.id];
+      if (!cur || cur.placeholder) throw new OpError("Vyakti nahi mila.");
+      const text = cleanStr(op.text, LIMITS.text), old = cur.stories || [];
+      if (text.length < 3) throw new OpError("Kuch likhiye.");
+      if (old.length >= LIMITS.stories) throw new OpError("Is vyakti ki yaadein bhar gayi hain.");
+      if (old.some((x) => x.text === text)) break;                       // double tap
+      t.people[op.id] = { ...cur, stories: [...old, { id: `s${now.toString(36)}${old.length}`, text, by: cleanStr(op.by, LIMITS.name), at: now }] };
+      break;
+    }
+    case "removeStory": {
+      const cur = t.people[op.id];
+      if (!cur) throw new OpError("Vyakti nahi mila.");
+      t.people[op.id] = { ...cur, stories: (cur.stories || []).filter((x) => x.id !== op.story) };
+      break;
+    }
     case "addRel": {
       const rel = { a: op.a, b: op.b, t: op.t };
       if (checkRel(t, rel)) t.rels.push(rel);
@@ -119,6 +137,7 @@ export function applyOp(tree, op, { isAdmin = false, now = Date.now() } = {}) {
       if (op.type === "merge" && !drop.placeholder && !isAdmin) throw new OpError("Do asli logon ko sirf admin jod sakte hain.");
       const merged = { ...keep };
       for (const k of EDITABLE) if (!merged[k] && drop[k]) merged[k] = drop[k];
+      const both = [...(keep.stories || []), ...(drop.stories || [])]; if (both.length) merged.stories = both.map((x, i) => ({ ...x, id: `${x.id}${i}` })).slice(-LIMITS.stories);
       merged.placeholder = keep.placeholder && drop.placeholder && !merged.name;
       t.people[op.keep] = merged;
       delete t.people[op.drop];

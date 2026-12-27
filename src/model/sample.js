@@ -16,5 +16,7 @@ export function sampleTree() {
     P("d11", "Pooja Sharma", "F", "2001-02-22", "Jaipur", "College mein"), P("d12", "Rohan Verma", "M", "1999-07-14", "Indore"),
     P("d13", "Kabir Sharma", "M", "2008-08-19", "Pune"), P("d14", "Tara Sharma", "F", "2023-04-03", "Delhi"),
   ], rels: couple("d1", "d2", ["d3", "d5", "d7"]).concat(couple("d3", "d4", ["d9", "d11"])) });
+  t = applyOp(t, { type: "addStory", id: "d1", text: "Dadaji har Diwali par khud apne haath se kandeel banate the. Laal kaagaz bachta tha to usse hum patang bana lete the.", by: "Arjun" });
+  t = applyOp(t, { type: "addStory", id: "d2", text: "Dadi ka achaar poore mohalle mein jaata tha. Nuskha unhone sirf Bua ko bataya hai.", by: "Pooja" });
   return applyOp(t, { type: "batch", people: [], rels: couple("d6", "d5", ["d12"]).concat(couple("d7", "d8", ["d13"]), couple("d9", "d10", ["d14"])) });
 }

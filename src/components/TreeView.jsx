@@ -3,6 +3,7 @@ import TreeCanvas from "./TreeCanvas.jsx";
 import PersonSheet from "./PersonSheet.jsx";
 import JoinWizard from "./JoinWizard.jsx";
 import { RelationFinder, Events, LinkPeople, Menu, eventText, eventIcon } from "./Extras.jsx";
+import { Quiz, Poster, Numbers } from "./Family.jsx";
 import { upcomingEvents } from "../model/events.js";
 import { PersonPicker, useToasts } from "./ui.jsx";
 import { loadTree, sendOp, meFor, setMe as saveMe, isAdmin as checkAdmin, getMode } from "../store.js";
@@ -15,7 +16,7 @@ export default function TreeView({ treeId, onExit }) {
   const [me, setMeState] = useState(() => meFor(treeId));
   const [admin, setAdmin] = useState(false);
   const [mode, setMode] = useState("cloud");
-  const [modal, setModal] = useState(null); // {type, ...}
+  const [modal, setModal] = useState(() => (/[?&]khel=1/.test(location.search) ? { type: "quiz" } : null)); // {type, ...}
   const [highlight, setHighlight] = useState([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const canvas = useRef(null);
@@ -82,6 +83,8 @@ export default function TreeView({ treeId, onExit }) {
           <button className="icon-btn" onClick={() => setSearchOpen((s) => !s)} aria-label="Dhoondhiye" title="Dhoondhiye">⌕</button>
           <button className="pill hide-sm" onClick={() => setModal({ type: "finder" })}>Rishta samjhiye</button>
           <button className="pill hide-sm" onClick={() => setModal({ type: "bdays" })}>Aane wale din</button>
+          <button className="pill hide-sm" onClick={() => setModal({ type: "quiz" })}>Khel</button>
+          <button className="pill hide-sm" onClick={() => setModal({ type: "poster" })}>Poster</button>
           <button className="pill" onClick={share}>Share</button>
           <button className="icon-btn" onClick={() => setModal({ type: "menu" })} aria-label="Menu" title="Menu">☰</button>
         </nav>
@@ -127,6 +130,7 @@ export default function TreeView({ treeId, onExit }) {
             ? <button className="btn dock-main" onClick={() => select(me)}>Mujhe dikhaiye</button>
             : <button className="btn dock-main" onClick={() => setModal({ type: "join", mode: "self" })}>Main bhi judun</button>}
           <button className="pill show-sm" onClick={() => setModal({ type: "finder" })}>Rishta</button>
+          <button className="pill show-sm" onClick={() => setModal({ type: "quiz" })}>Khel</button>
         </div>
       )}
 
@@ -157,9 +161,12 @@ export default function TreeView({ treeId, onExit }) {
       {modal?.type === "first" && <FirstPerson onClose={() => setModal(null)} onSave={async (p) => { const t = await send({ type: "batch", people: [p], rels: [] }); setModal(null); setMe(p.id, true); select(p.id); return t; }} />}
       {modal?.type === "finder" && <RelationFinder tree={tree} initialA={modal.a || me} initialB={modal.b} onClose={() => setModal(null)} onShowPath={(path) => { setModal(null); setSelected(null); setHighlight(path); canvas.current?.fit(); }} />}
       {modal?.type === "bdays" && <Events tree={tree} onClose={() => setModal(null)} onSelect={select} />}
+      {modal?.type === "quiz" && <Quiz tree={tree} treeId={treeId} onClose={() => setModal(null)} onShowPath={(path) => { setModal(null); setSelected(null); setHighlight(path); canvas.current?.fit(); }} />}
+      {modal?.type === "poster" && !empty && <Poster tree={tree} toast={toast} onClose={() => setModal(null)} />}
+      {modal?.type === "numbers" && <Numbers tree={tree} onClose={() => setModal(null)} onSelect={select} />}
       {modal?.type === "link" && <LinkPeople tree={tree} onClose={() => setModal(null)} onSend={send} toast={toast} />}
       {modal?.type === "menu" && (
-        <Menu tree={tree} isAdmin={admin} mode={mode} toast={toast} onClose={() => setModal(null)} onSend={send}
+        <Menu go={(type) => setModal({ type })} tree={tree} isAdmin={admin} mode={mode} toast={toast} onClose={() => setModal(null)} onSend={send}
               onReplaceTree={setTree} onOpen={() => onExit()} onLoggedIn={() => { setModal(null); refresh(); toast("Login ho gaya."); }} />
       )}
 
