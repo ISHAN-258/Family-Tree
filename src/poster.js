@@ -28,7 +28,7 @@ export async function drawPoster(tree, look = "raat", { maxSide = 7000, maxArea 
   g.strokeStyle = c.frame; g.lineWidth = 5; g.strokeRect(34, 34, w - 68, h - 68); g.lineWidth = 1.5; g.strokeRect(46, 46, w - 92, h - 92);
   g.textAlign = "center"; g.fillStyle = c.title; let size = 88; do g.font = `400 ${size}px 'Yatra One', Mukta, serif`; while (g.measureText(tree.name).width > w - 220 && (size -= 4) > 30); g.fillText(tree.name, w / 2, 165);
   const s = familyStats(tree); g.fillStyle = c.sub; g.font = "400 28px Mukta, sans-serif"; g.fillText(`${s.people} log, ${s.generations} pidhiyan`, w / 2, 212);
-  g.fillText("Parivar Vriksh", w / 2, h - 78);
+  g.fillText("Roots", w / 2, h - 78);
   g.save(); g.translate(w / 2 - (b.minX + b.maxX) / 2, head + (h - head - foot - (b.maxY - b.minY)) / 2 - b.minY);
   const curve = (e) => { const sx = e.from.x, sy = e.from.y, cx = e.to.x, cy = e.to.y + 6, dy = cy - sy; g.beginPath(); g.moveTo(sx, sy); g.bezierCurveTo(sx, sy + dy * .62, cx, cy - dy * .62, cx, cy); g.stroke(); return [(sx + cx) / 2, (sy + cy) / 2]; };
   g.lineCap = "round"; g.strokeStyle = c.bark;

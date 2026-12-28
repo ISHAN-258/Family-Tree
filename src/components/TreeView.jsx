@@ -35,7 +35,7 @@ export default function TreeView({ treeId, onExit }) {
     return () => clearInterval(iv);
   }, [treeId, refresh]);
 
-  useEffect(() => { if (tree) document.title = `${tree.name} — Parivar Vriksh`; }, [tree]);
+  useEffect(() => { if (tree) document.title = `${tree.name} — Roots`; }, [tree]);
 
   const send = async (op) => {
     const t = await sendOp(treeId, op);

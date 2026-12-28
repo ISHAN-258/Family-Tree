@@ -1,4 +1,4 @@
-# Parivar Vriksh — family tree for Indian families
+# Roots — family tree for Indian families
 
 A family tree the whole family fills in together. Share one link on WhatsApp;
 anyone can add themselves from **any relative**, even if the people in between

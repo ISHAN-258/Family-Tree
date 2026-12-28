@@ -9,7 +9,7 @@ function fold(line) {
 }
 export function familyCalendar(tree, textOf, today = new Date()) {
   const d8 = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Parivar Vriksh//HI", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${esc(tree.name)}`];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Roots//HI", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${esc(tree.name)}`];
   for (const e of upcomingEvents(tree, { today, withinDays: 366 })) {
     const leap = e.date.getMonth() === 1 && e.date.getDate() === 29;
     lines.push("BEGIN:VEVENT", `UID:${e.type}-${e.ids.join("-")}@parivar-vriksh`, `DTSTAMP:${d8(today)}T000000Z`, `DTSTART;VALUE=DATE:${d8(e.date)}`, leap ? "RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" : "RRULE:FREQ=YEARLY",

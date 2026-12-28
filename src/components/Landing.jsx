@@ -51,7 +51,7 @@ export default function Landing({ onOpen }) {
             <circle key={i} cx={x} cy={y} r={i < 2 ? 20 : 17} className={i === 5 ? "art-node ph" : "art-node"} />
           ))}
         </svg>
-        <h1>Parivar Vriksh</h1>
+        <h1>Roots</h1>
         <p className="land-lead">Poore parivar ka vriksh, ek link par. Link WhatsApp par bhejiye. Har koi kisi bhi rishtedar se jud sakta hai, chahe beech ke log abhi tree mein na hon. Rishte Hindi mein dikhte hain: Chacha, Mausi, Bhabhi, Samdhi.</p>
         <div className="row"><button className="btn" onClick={() => onOpen("demo")}>Namoona parivar dekhiye</button><a className="pill land-khel" href="/?t=demo&khel=1">Rishte ka khel kheliye</a></div>
       </section>
