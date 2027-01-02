@@ -10,7 +10,7 @@ test("quiz: right answer is always there once, options are of one gender and all
 test("stories: added by anyone, kept through edits and merges, removed only by admin", () => {
   let t = sampleTree(); t = applyOp(t, { type: "addStory", id: "d3", text: "Subah char baje uth jaate the", by: "Arjun" }, { now: 1 });
   t = applyOp(t, { type: "addStory", id: "d3", text: "Subah char baje uth jaate the" }); assert.equal(t.people.d3.stories.length, 1);
-  t = applyOp(t, { type: "update", id: "d3", patch: { place: "Ajmer", stories: [] } }); assert.equal(t.people.d3.stories.length, 1); assert.equal(t.people.d3.place, "Ajmer");
+  t = applyOp(t, { type: "update", id: "d3", patch: { place: "Ajmer", stories: [] } }, { isAdmin: true }); assert.equal(t.people.d3.stories.length, 1); assert.equal(t.people.d3.place, "Ajmer");
   const s = t.people.d3.stories[0]; assert.throws(() => applyOp(t, { type: "removeStory", id: "d3", story: s.id })); assert.equal(applyOp(t, { type: "removeStory", id: "d3", story: s.id }, { isAdmin: true }).people.d3.stories.length, 0);
   assert.throws(() => applyOp(t, { type: "addStory", id: "d3", text: " " })); assert.equal(applyOp(t, { type: "addStory", id: "d4", text: "x".repeat(5000) }).people.d4.stories[0].text.length, 600);
   t = applyOp(t, { type: "batch", people: [{ id: "zz", name: "Naya", stories: [{ id: "a", text: "<b>" }] }], rels: [] }); assert.equal(t.people.zz.stories, undefined);

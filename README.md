@@ -22,7 +22,8 @@ Mama, Mausi, Bhabhi, Jija, Saala, Devar or Jeth, Samdhi, Chachera Bhai…
 - **Admins log in; family doesn't have to.** Creating a tree needs an account
   (email + password). The creator is the admin and their name is shown on the
   tree ("Admin: …"). Anyone with the link can add themselves and fill in
-  details without logging in; deleting and merging real people is admin-only.
+  details without logging in. A filled card can be changed only by an admin or
+  from the browser that filled it. Deleting and merging real people is admin-only.
   The owner can add more admins by email.
 - **No duplicates**: if someone picks "Pita" and a father (or an empty card for
   him) is already there, the app asks "kya aap inmein se hain?" and fills the
@@ -31,7 +32,7 @@ Mama, Mausi, Bhabhi, Jija, Saala, Devar or Jeth, Samdhi, Chachera Bhai…
 - **Older generation**: Dada ke Bhai (Bade/Chhote Dada), Bua Dadi, Nana ke
   Bhai, Papa ke cousin; each shows the right word from every person's view
   (Chacha for Papa, Dada for you).
-- Photos (shrunk in the browser), Shri / Smt / Kumari / Master / Late, birth
+- Photos (shrunk in the browser, each kept in its own document), Shri / Smt / Kumari / Master / Late, birth
   and death dates (or just years), age, job, studies, ghar ka naam, paitrik
   gaon, wedding date, a line about themselves. Nothing is compulsory except
   the name.

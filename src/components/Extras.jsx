@@ -5,7 +5,7 @@ import { upcomingEvents } from "../model/events.js";
 import { familyCalendar } from "../model/calendar.js";
 import { saveFile } from "./Family.jsx";
 import { Avatar, Modal, PersonPicker, AuthForm } from "./ui.jsx";
-import { addAdmin, getAuth, logout } from "../store.js";
+import { addAdmin, getAuth, withPhotos, logout } from "../store.js";
 
 
 export function RelationFinder({ tree, initialA, initialB, onClose, onShowPath }) {
@@ -122,8 +122,8 @@ export function Menu({ go, tree, isAdmin, mode, onClose, onSend, onReplaceTree, 
   const [mergeB, setMergeB] = useState(null);
   const link = `${location.origin}${location.pathname}?t=${tree.id}`;
 
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(tree, null, 2)], { type: "application/json" });
+  const exportJson = async () => {
+    const blob = new Blob([JSON.stringify(await withPhotos(tree), null, 2)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${tree.name.replace(/[^\w]+/g, "-")}.json`; a.click();
   };
 
@@ -141,7 +141,7 @@ export function Menu({ go, tree, isAdmin, mode, onClose, onSend, onReplaceTree, 
 
       <section className="menu-sec">
         <h3>Is tree ke admin</h3>
-        <p className="small">{(tree.admins || []).map((a) => a.name + (a.owner ? " (banane wale)" : "")).join(", ") || "Koi nahi"}. Admin kisi ki bhi jaankari badal sakte hain, galat entry hata sakte hain aur do entry ek kar sakte hain. Baaki sab log jud sakte hain aur jaankari bhar sakte hain.</p>
+        <p className="small">{(tree.admins || []).map((a) => a.name + (a.owner ? " (banane wale)" : "")).join(", ") || "Koi nahi"}. Admin kisi ki bhi jaankari badal sakte hain, galat entry hata sakte hain aur do entry ek kar sakte hain. Baaki sab log jud sakte hain, khaali card bhar sakte hain aur apna bhara hua card badal sakte hain.</p>
       </section>
 
       <section className="menu-sec">

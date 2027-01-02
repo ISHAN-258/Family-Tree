@@ -133,7 +133,7 @@ describe("Hindi names", () => {
 
   it("uses birth years for Tau vs Chacha", () => {
     let t = base();
-    t = applyOp(t, { type: "update", id: "s3", patch: { born: "1975" } });
+    t = applyOp(t, { type: "update", id: "s3", patch: { born: "1975" } }, { isAdmin: true });
     t = join(t, "s3", "bhai", { person: { name: "Bade", born: "1970" } }).t;
     t = join(t, "s3", "bhai", { person: { name: "Chhote", born: "1980" } }).t;
     const id = (n) => Object.values(t.people).find((p) => p.name === n).id;

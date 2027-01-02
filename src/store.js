@@ -31,6 +31,13 @@ function remember(tree) {
   ls.set("pv:recent", list.slice(0, 8));
 }
 
+// This browser's own key: lets a visitor correct the cards they filled, without a login
+function editKey() {
+  let k = ls.get("pv:key");
+  if (!k) { k = [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join(""); ls.set("pv:key", k); }
+  return k;
+}
+
 // ---- admin login
 export const getAuth = () => ls.get("pv:auth");
 export const logout = () => ls.del("pv:auth");
@@ -39,6 +46,7 @@ function headersFor(id) {
   const h = { "Content-Type": "application/json" };
   const key = id && adminKeyFor(id);
   if (key && key !== "local") h["X-Admin-Key"] = key;
+  if (id) h["X-Edit-Key"] = editKey();
   const a = getAuth();
   if (a?.token) h.Authorization = `Bearer ${a.token}`;
   return h;
@@ -104,10 +112,10 @@ export async function loadTree(id) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Tree load nahi hua.");
   remember(j.tree);
-  lastAdmin[id] = !!j.isAdmin;
+  lastAdmin[id] = !!j.isAdmin; lastMine[id] = j.mine || [];
   return j.tree;
 }
-const lastAdmin = {};
+const lastAdmin = {}, lastMine = {};
 
 export async function createTree(name, person) {
   if ((await getMode()) === "local") {
@@ -134,8 +142,8 @@ export async function sendOp(id, op) {
     ls.set(`pv:tree:${id}`, t);
     return t;
   }
-  const { tree, isAdmin } = await api({ action: "op", id, op }, id);
-  lastAdmin[id] = !!isAdmin;
+  const { tree, isAdmin, mine } = await api({ action: "op", id, op }, id);
+  lastAdmin[id] = !!isAdmin; lastMine[id] = mine || [];
   return tree;
 }
 
@@ -147,7 +155,22 @@ export async function isAdmin(id) {
 }
 
 
-/** Shrink a photo to a small JPEG data URL (stored inside the tree). */
+/** May this visitor change a card that is already filled? (admins, and whoever filled it) */
+export const canEdit = (treeId, personId, admin) => !!admin || (lastMine[treeId] || []).includes(personId);
+
+/** The tree with its pictures inside, for a backup file that is complete on its own. */
+export async function withPhotos(tree) {
+  const people = { ...tree.people };
+  await Promise.all(Object.values(people).filter((p) => p.photo?.startsWith("/api/photo")).map(async (p) => {
+    const blob = await fetch(p.photo).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+    if (!blob) return;
+    const photo = await new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = () => ok(p.photo); f.readAsDataURL(blob); });
+    people[p.id] = { ...p, photo };
+  }));
+  return { ...tree, people };
+}
+
+/** Shrink a photo to a small JPEG data URL. */
 export function photoToDataUrl(file, max = 360, quality = 0.82) {
   return new Promise((resolve, reject) => {
     if (!file || !/^image\//.test(file.type)) return reject(new Error("Sirf photo chuniye."));

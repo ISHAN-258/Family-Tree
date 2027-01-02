@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { parentsOf, childrenOf, spousesOf, siblingsOf, displayName, firstName } from "../model/graph.js";
 import { relationBetween } from "../model/relations.js";
-import { photoToDataUrl } from "../store.js";
+import { canEdit, photoToDataUrl } from "../store.js";
 import { Avatar, PersonPicker, yearsText, MoreFields, TitleAndDeath, titledName } from "./ui.jsx";
 import { Stories } from "./Family.jsx";
 import { ageOf, isLate, yearsSince } from "../model/events.js";
@@ -92,7 +92,7 @@ export default function PersonSheet({ tree, id, meId, isAdmin, onClose, onSelect
 
           <div className="sheet-actions">
             <button className="btn" onClick={() => onAddRelative(id)}>Rishtedar jodiye</button>
-            {!p.placeholder && <button className="btn ghost" onClick={startEdit}>Badlein</button>}
+            {!p.placeholder && canEdit(tree.id, id, isAdmin) && <button className="btn ghost" onClick={startEdit}>Badlein</button>}
             {meId !== id && !p.placeholder && <button className="btn ghost" onClick={() => onSetMe(id)}>Yeh main hoon</button>}
             {meId && meId !== id && <button className="btn ghost" onClick={() => onFind(meId, id)}>Rishta samjhiye</button>}
           </div>

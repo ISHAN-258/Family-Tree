@@ -19,7 +19,8 @@ function cleanPerson(p, now) {
   const photo = typeof p.photo === "string" ? p.photo : "";
   const okData = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo) && photo.length <= LIMITS.photoBytes;
   const okUrl = /^https:\/\/[^\s"'<>]{8,500}$/.test(photo);
-  if (photo && !okData && !okUrl) {
+  const okOwn = /^\/api\/photo\?id=[a-f0-9]{32}$/.test(photo);      // kept by server/photos.js
+  if (photo && !okData && !okUrl && !okOwn) {
     throw new OpError("Photo bahut badi hai ya sahi format mein nahi.");
   }
   const gender = ["M", "F"].includes(p.gender) ? p.gender : "";
@@ -53,8 +54,8 @@ function checkRel(t, r) {
   return true;
 }
 
-/** Returns a NEW tree with the op applied. `isAdmin` unlocks admin ops. */
-export function applyOp(tree, op, { isAdmin = false, now = Date.now() } = {}) {
+/** Returns a NEW tree with the op applied. `isAdmin` unlocks admin ops. `mine`: this visitor filled the card being changed. */
+export function applyOp(tree, op, { isAdmin = false, mine = false, now = Date.now() } = {}) {
   if (!op || typeof op.type !== "string") throw new OpError("Galat request.");
   if (ADMIN_OPS.has(op.type) && !isAdmin) throw new OpError("Yeh sirf tree ke admin kar sakte hain.");
   const t = { ...tree, people: { ...tree.people }, rels: [...tree.rels] };
@@ -90,6 +91,7 @@ export function applyOp(tree, op, { isAdmin = false, now = Date.now() } = {}) {
     case "update": {
       const cur = t.people[op.id];
       if (!cur) throw new OpError("Vyakti nahi mila.");
+      if (!cur.placeholder && !isAdmin && !mine) throw new OpError("Bhara hua card sirf admin ya use bharne wale badal sakte hain.");
       const patch = {};
       for (const k of EDITABLE) if (op.patch && k in op.patch) patch[k] = op.patch[k];
       const next = cleanPerson({ ...cur, ...patch, placeholder: cur.placeholder }, now);

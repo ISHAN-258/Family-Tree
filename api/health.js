@@ -8,7 +8,7 @@ export default async function handler(req, res) {
   let dbOk = false, backup;
   if (hasDb() && req.query?.ping) {
     try { await (await getDb()).command({ ping: 1 }); dbOk = true; } catch { dbOk = false; }
-    if (dbOk) backup = await dailyBackup(await getDb(), ["trees", "users"]).catch((e) => { console.error("backup failed:", e.message); return "failed"; });
+    if (dbOk) backup = await dailyBackup(await getDb(), ["trees", "users", "treephotos"]).catch((e) => { console.error("backup failed:", e.message); return "failed"; });
   }
   res.status(200).json({ ok: true, db: hasDb(), ...(req.query?.ping ? { dbOk, backup } : {}) });
 }
